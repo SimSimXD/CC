@@ -1,0 +1,333 @@
+Food Name,Calories,Protein,Carbs,Fat
+Egg,155,13,1.1,11
+Banana,89,1.1,23,0.3
+Chicken Breast,165,31,0,3.6
+Rice,130,2.7,28,0.3
+Apple,52,0.3,14,0.2
+Orange,47,0.9,12,0.1
+Bread,265,9,49,3.2
+Milk,42,3.4,5,1
+Cheese,402,25,1.3,33
+Yogurt,59,10,3.6,0.4
+Salmon,208,20,0,13
+Beef,250,26,0,15
+Potato,77,2,17,0.1
+Carrot,41,0.9,10,0.2
+Tomato,18,0.9,3.9,0.2
+Cucumber,16,0.7,3.6,0.1
+Peanut Butter,588,25,20,50
+Almonds,579,21,22,50
+Pasta,131,5,25,1.1
+Oats,389,17,66,7
+Spinach,23,2.9,3.6,0.4
+Broccoli,55,3.7,11,0.6
+Chicken Thigh,209,26,0,11
+Tuna,132,28,0,1
+Shrimp,99,24,0.2,0.3
+Avocado,160,2,9,15
+Orange Juice,45,0.7,10,0.1
+Strawberries,32,0.7,7.7,0.3
+Blueberries,57,0.7,14,0.3
+Pineapple,50,0.5,13,0.1
+Watermelon,30,0.6,8,0.2
+Corn,86,3.2,19,1.2
+Sweet Potato,86,1.6,20,0.1
+Turkey Breast,104,17,0,2
+Greek Yogurt,59,10,3.6,0.4
+Cottage Cheese,98,11,3.4,4.3
+Eggplant,25,1,6,0.2
+Mushroom,22,3.1,3.3,0.3
+Bell Pepper,31,1,6,0.3
+Egg,155,13,1.1,11
+Banana,89,1.1,23,0.3
+Chicken Breast,165,31,0,3.6
+Rice,130,2.7,28,0.3
+Apple,52,0.3,14,0.2
+Orange,47,0.9,12,0.1
+Bread,265,9,49,3.2
+Milk,42,3.4,5,1
+Cheese,402,25,1.3,33
+Yogurt,59,10,3.6,0.4
+Salmon,208,20,0,13
+Beef,250,26,0,15
+Potato,77,2,17,0.1
+Carrot,41,0.9,10,0.2
+Tomato,18,0.9,3.9,0.2
+Cucumber,16,0.7,3.6,0.1
+Peanut Butter,588,25,20,50
+Almonds,579,21,22,50
+Pasta,131,5,25,1.1
+Oats,389,17,66,7
+Spinach,23,2.9,3.6,0.4
+Broccoli,55,3.7,11,0.6
+Chicken Thigh,209,26,0,11
+Tuna,132,28,0,1
+Shrimp,99,24,0.2,0.3
+Avocado,160,2,9,15
+Orange Juice,45,0.7,10,0.1
+Strawberries,32,0.7,7.7,0.3
+Blueberries,57,0.7,14,0.3
+Pineapple,50,0.5,13,0.1
+Watermelon,30,0.6,8,0.2
+Corn,86,3.2,19,1.2
+Sweet Potato,86,1.6,20,0.1
+Turkey Breast,104,17,0,2
+Greek Yogurt,59,10,3.6,0.4
+Cottage Cheese,98,11,3.4,4.3
+Eggplant,25,1,6,0.2
+Mushroom,22,3.1,3.3,0.3
+Bell Pepper,31,1,6,0.3
+Egg,155,13,1.1,11
+Banana,89,1.1,23,0.3
+Chicken Breast,165,31,0,3.6
+Rice,130,2.7,28,0.3
+Apple,52,0.3,14,0.2
+Orange,47,0.9,12,0.1
+Bread,265,9,49,3.2
+Milk,42,3.4,5,1
+Cheese,402,25,1.3,33
+Yogurt,59,10,3.6,0.4
+Salmon,208,20,0,13
+Beef,250,26,0,15
+Potato,77,2,17,0.1
+Carrot,41,0.9,10,0.2
+Tomato,18,0.9,3.9,0.2
+Cucumber,16,0.7,3.6,0.1
+Peanut Butter,588,25,20,50
+Almonds,579,21,22,50
+Pasta,131,5,25,1.1
+Oats,389,17,66,7
+Spinach,23,2.9,3.6,0.4
+Broccoli,55,3.7,11,0.6
+Chicken Thigh,209,26,0,11
+Tuna,132,28,0,1
+Shrimp,99,24,0.2,0.3
+Avocado,160,2,9,15
+Orange Juice,45,0.7,10,0.1
+Strawberries,32,0.7,7.7,0.3
+Blueberries,57,0.7,14,0.3
+Pineapple,50,0.5,13,0.1
+Watermelon,30,0.6,8,0.2
+Corn,86,3.2,19,1.2
+Sweet Potato,86,1.6,20,0.1
+Turkey Breast,104,17,0,2
+Greek Yogurt,59,10,3.6,0.4
+Cottage Cheese,98,11,3.4,4.3
+Eggplant,25,1,6,0.2
+Mushroom,22,3.1,3.3,0.3
+Bell Pepper,31,1,6,0.3
+Egg,155,13,1.1,11
+Banana,89,1.1,23,0.3
+Chicken Breast,165,31,0,3.6
+Rice,130,2.7,28,0.3
+Apple,52,0.3,14,0.2
+Orange,47,0.9,12,0.1
+Bread,265,9,49,3.2
+Milk,42,3.4,5,1
+Cheese,402,25,1.3,33
+Yogurt,59,10,3.6,0.4
+Salmon,208,20,0,13
+Beef,250,26,0,15
+Potato,77,2,17,0.1
+Carrot,41,0.9,10,0.2
+Tomato,18,0.9,3.9,0.2
+Cucumber,16,0.7,3.6,0.1
+Peanut Butter,588,25,20,50
+Almonds,579,21,22,50
+Pasta,131,5,25,1.1
+Oats,389,17,66,7
+Spinach,23,2.9,3.6,0.4
+Broccoli,55,3.7,11,0.6
+Chicken Thigh,209,26,0,11
+Tuna,132,28,0,1
+Shrimp,99,24,0.2,0.3
+Avocado,160,2,9,15
+Orange Juice,45,0.7,10,0.1
+Strawberries,32,0.7,7.7,0.3
+Blueberries,57,0.7,14,0.3
+Pineapple,50,0.5,13,0.1
+Watermelon,30,0.6,8,0.2
+Corn,86,3.2,19,1.2
+Sweet Potato,86,1.6,20,0.1
+Turkey Breast,104,17,0,2
+Greek Yogurt,59,10,3.6,0.4
+Cottage Cheese,98,11,3.4,4.3
+Eggplant,25,1,6,0.2
+Mushroom,22,3.1,3.3,0.3
+Bell Pepper,31,1,6,0.3
+Egg,155,13,1.1,11
+Banana,89,1.1,23,0.3
+Chicken Breast,165,31,0,3.6
+Rice,130,2.7,28,0.3
+Apple,52,0.3,14,0.2
+Orange,47,0.9,12,0.1
+Bread,265,9,49,3.2
+Milk,42,3.4,5,1
+Cheese,402,25,1.3,33
+Yogurt,59,10,3.6,0.4
+Salmon,208,20,0,13
+Beef,250,26,0,15
+Potato,77,2,17,0.1
+Carrot,41,0.9,10,0.2
+Tomato,18,0.9,3.9,0.2
+Cucumber,16,0.7,3.6,0.1
+Peanut Butter,588,25,20,50
+Almonds,579,21,22,50
+Pasta,131,5,25,1.1
+Oats,389,17,66,7
+Spinach,23,2.9,3.6,0.4
+Broccoli,55,3.7,11,0.6
+Chicken Thigh,209,26,0,11
+Tuna,132,28,0,1
+Shrimp,99,24,0.2,0.3
+Avocado,160,2,9,15
+Orange Juice,45,0.7,10,0.1
+Strawberries,32,0.7,7.7,0.3
+Blueberries,57,0.7,14,0.3
+Pineapple,50,0.5,13,0.1
+Watermelon,30,0.6,8,0.2
+Corn,86,3.2,19,1.2
+Sweet Potato,86,1.6,20,0.1
+Turkey Breast,104,17,0,2
+Greek Yogurt,59,10,3.6,0.4
+Cottage Cheese,98,11,3.4,4.3
+Eggplant,25,1,6,0.2
+Mushroom,22,3.1,3.3,0.3
+Bell Pepper,31,1,6,0.3
+Egg,155,13,1.1,11
+Banana,89,1.1,23,0.3
+Chicken Breast,165,31,0,3.6
+Rice,130,2.7,28,0.3
+Apple,52,0.3,14,0.2
+Orange,47,0.9,12,0.1
+Bread,265,9,49,3.2
+Milk,42,3.4,5,1
+Cheese,402,25,1.3,33
+Yogurt,59,10,3.6,0.4
+Salmon,208,20,0,13
+Beef,250,26,0,15
+Potato,77,2,17,0.1
+Carrot,41,0.9,10,0.2
+Tomato,18,0.9,3.9,0.2
+Cucumber,16,0.7,3.6,0.1
+Peanut Butter,588,25,20,50
+Almonds,579,21,22,50
+Pasta,131,5,25,1.1
+Oats,389,17,66,7
+Spinach,23,2.9,3.6,0.4
+Broccoli,55,3.7,11,0.6
+Chicken Thigh,209,26,0,11
+Tuna,132,28,0,1
+Shrimp,99,24,0.2,0.3
+Avocado,160,2,9,15
+Orange Juice,45,0.7,10,0.1
+Strawberries,32,0.7,7.7,0.3
+Blueberries,57,0.7,14,0.3
+Pineapple,50,0.5,13,0.1
+Watermelon,30,0.6,8,0.2
+Corn,86,3.2,19,1.2
+Sweet Potato,86,1.6,20,0.1
+Turkey Breast,104,17,0,2
+Greek Yogurt,59,10,3.6,0.4
+Cottage Cheese,98,11,3.4,4.3
+Eggplant,25,1,6,0.2
+Mushroom,22,3.1,3.3,0.3
+Bell Pepper,31,1,6,0.3
+Egg,155,13,1.1,11
+Banana,89,1.1,23,0.3
+Chicken Breast,165,31,0,3.6
+Rice,130,2.7,28,0.3
+Apple,52,0.3,14,0.2
+Orange,47,0.9,12,0.1
+Bread,265,9,49,3.2
+Milk,42,3.4,5,1
+Cheese,402,25,1.3,33
+Yogurt,59,10,3.6,0.4
+Salmon,208,20,0,13
+Beef,250,26,0,15
+Potato,77,2,17,0.1
+Carrot,41,0.9,10,0.2
+Tomato,18,0.9,3.9,0.2
+Cucumber,16,0.7,3.6,0.1
+Peanut Butter,588,25,20,50
+Almonds,579,21,22,50
+Pasta,131,5,25,1.1
+Oats,389,17,66,7
+Spinach,23,2.9,3.6,0.4
+Broccoli,55,3.7,11,0.6
+Chicken Thigh,209,26,0,11
+Tuna,132,28,0,1
+Shrimp,99,24,0.2,0.3
+Avocado,160,2,9,15
+Orange Juice,45,0.7,10,0.1
+Strawberries,32,0.7,7.7,0.3
+Blueberries,57,0.7,14,0.3
+Pineapple,50,0.5,13,0.1
+Watermelon,30,0.6,8,0.2
+Corn,86,3.2,19,1.2
+Sweet Potato,86,1.6,20,0.1
+Turkey Breast,104,17,0,2
+Greek Yogurt,59,10,3.6,0.4
+Cottage Cheese,98,11,3.4,4.3
+Eggplant,25,1,6,0.2
+Mushroom,22,3.1,3.3,0.3
+Bell Pepper,31,1,6,0.3
+Egg,155,13,1.1,11
+Banana,89,1.1,23,0.3
+Chicken Breast,165,31,0,3.6
+Rice,130,2.7,28,0.3
+Apple,52,0.3,14,0.2
+Orange,47,0.9,12,0.1
+Bread,265,9,49,3.2
+Milk,42,3.4,5,1
+Cheese,402,25,1.3,33
+Yogurt,59,10,3.6,0.4
+Salmon,208,20,0,13
+Beef,250,26,0,15
+Potato,77,2,17,0.1
+Carrot,41,0.9,10,0.2
+Tomato,18,0.9,3.9,0.2
+Cucumber,16,0.7,3.6,0.1
+Peanut Butter,588,25,20,50
+Almonds,579,21,22,50
+Pasta,131,5,25,1.1
+Oats,389,17,66,7
+Spinach,23,2.9,3.6,0.4
+Broccoli,55,3.7,11,0.6
+Chicken Thigh,209,26,0,11
+Tuna,132,28,0,1
+Shrimp,99,24,0.2,0.3
+Avocado,160,2,9,15
+Orange Juice,45,0.7,10,0.1
+Nasi Lemak,644,13,56,38
+Roti Canai,301,7,38,14
+Mee Goreng Mamak,581,20,80,20
+Char Kuey Teow,744,23,52,47
+Maggi Goreng,510,12,72,18
+Nasi Goreng Kampung,590,20,70,22
+Nasi Ayam (Chicken Rice),607,26,75,22
+Nasi Kandar,850,30,90,40
+Laksa Penang,436,18,51,17
+Laksa Curry Mee,550,22,60,22
+Mee Kari,570,21,63,23
+Nasi Briyani,660,18,88,22
+Satay Chicken (1 stick),50,5,2,3
+Satay Beef (1 stick),60,6,1,4
+Ketupat,150,3,32,0.5
+Lontong,350,10,45,12
+Kuih Lapis (1 piece),140,1,22,4
+Kuih Seri Muka (1 piece),180,3,25,6
+Apam Balik (1 piece),280,6,36,12
+Curry Puff (1 piece),180,4,20,10
+Roti Naan,260,8,40,7
+Tandoori Chicken,300,30,4,10
+Teh Tarik (1 cup),134,4,20,4
+Milo Ais (1 cup),151,3,25,4
+Ais Bandung,160,2,32,2
+Cendol,250,4,55,6
+ABC (Ais Kacang),290,6,65,4
+Chicken Popcorn (KFC small),280,17,14,17
+French Fries (Medium),365,4,48,17
+Fried Rice Chinese Style,420,12,72,10
+Tom Yam Soup,120,8,12,4
+Sambal Ikan Bilis (2 tbsp),90,5,6,5
