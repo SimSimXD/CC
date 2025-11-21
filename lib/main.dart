@@ -15,7 +15,8 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'CareCompanion',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.lightBlue),
+        useMaterial3: true,
       ),
       home: const MyHomePage(title: 'CareCompanion'),
     );
@@ -470,65 +471,399 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
       mealsByDate[dateStr]!.add(meal);
     }
 
+    // Sort dates in descending order (newest first)
+    final sortedDates = mealsByDate.keys.toList()
+      ..sort((a, b) => b.compareTo(a));
+
     return Scaffold(
-      appBar: AppBar(title: const Text("Daily Summary")),
-      body: ListView(
-        children: mealsByDate.entries.map((entry) {
-          double totalCalories = 0;
-          double totalProtein = 0;
-          double totalCarbs = 0;
-          double totalFat = 0;
+      appBar: AppBar(
+        title: const Text(
+          "Daily Nutrition Summary",
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: Colors.lightBlue[400],
+        foregroundColor: Colors.white,
+      ),
+      body: sortedDates.isEmpty ? _buildEmptyState() : _buildSummaryList(sortedDates, mealsByDate),
+    );
+  }
 
-          for (var meal in entry.value) {
-            totalCalories += meal.calories;
-            totalProtein += meal.protein;
-            totalCarbs += meal.carbs;
-            totalFat += meal.fat;
-          }
-
-          return Card(
-            margin: const EdgeInsets.all(8),
-            child: ExpansionTile(
-              title: Text("Date: ${entry.key}"),
-              subtitle: Text(
-                  "Calories: ${totalCalories.toInt()} | Protein: ${totalProtein.toStringAsFixed(1)} g | Carbs: ${totalCarbs.toStringAsFixed(1)} g | Fat: ${totalFat.toStringAsFixed(1)} g"),
-              children: entry.value.map((meal) {
-                String portionText = meal.portion == 0.5
-                    ? "Small"
-                    : meal.portion == 1.0
-                    ? "Medium"
-                    : "Large";
-
-                return ListTile(
-                  title: Text("${meal.mealType}: ${meal.foodName} ($portionText)"),
-                  subtitle: Text(
-                      "Calories: ${meal.calories} | Protein: ${meal.protein.toStringAsFixed(1)} g | Carbs: ${meal.carbs.toStringAsFixed(1)} g | Fat: ${meal.fat.toStringAsFixed(1)} g"),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.edit, color: Colors.blue),
-                        onPressed: () async {
-                          await widget.showEditDialog(meal.mealType,
-                              existingMeal: meal);
-                          setState(() {});
-                        },
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete, color: Colors.red),
-                        onPressed: () {
-                          setState(() {
-                            widget.mealLogs[meal.mealType]!.remove(meal);
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.restaurant_menu,
+            size: 80,
+            color: Colors.grey.shade400,
+          ),
+          const SizedBox(height: 20),
+          Text(
+            "No meals logged yet",
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey.shade600,
             ),
-          );
-        }).toList(),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            "Add your first meal to see your nutrition summary",
+            style: TextStyle(
+              fontSize: 16,
+              color: Colors.grey.shade500,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryList(List<String> sortedDates, Map<String, List<MealLog>> mealsByDate) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: sortedDates.map((dateStr) {
+        final meals = mealsByDate[dateStr]!;
+
+        // Calculate totals
+        double totalCalories = 0;
+        double totalProtein = 0;
+        double totalCarbs = 0;
+        double totalFat = 0;
+
+        for (var meal in meals) {
+          totalCalories += meal.calories;
+          totalProtein += meal.protein;
+          totalCarbs += meal.carbs;
+          totalFat += meal.fat;
+        }
+
+        // Group meals by meal type
+        final mealsByType = <String, List<MealLog>>{};
+        for (var meal in meals) {
+          mealsByType[meal.mealType] = mealsByType[meal.mealType] ?? [];
+          mealsByType[meal.mealType]!.add(meal);
+        }
+
+        return Card(
+          elevation: 4,
+          margin: const EdgeInsets.only(bottom: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _formatDate(dateStr),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.lightBlue,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _buildNutritionRow(
+                  calories: totalCalories.toInt(),
+                  protein: totalProtein,
+                  carbs: totalCarbs,
+                  fat: totalFat,
+                ),
+              ],
+            ),
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Column(
+                  children: [
+                    // Meal type sections
+                    for (final mealType in ["Breakfast", "Lunch", "Dinner", "Snacks"])
+                      if (mealsByType.containsKey(mealType))
+                        _buildMealTypeSection(mealType, mealsByType[mealType]!),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildMealTypeSection(String mealType, List<MealLog> meals) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Icon(
+                _getMealTypeIcon(mealType),
+                color: Colors.orange.shade800,
+                size: 25,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                mealType.toUpperCase(),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.orange.shade700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        ...meals.map((meal) => _buildMealItem(meal)),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  Widget _buildMealItem(MealLog meal) {
+    String portionText = meal.portion == 0.5
+        ? "Small"
+        : meal.portion == 1.0
+        ? "Medium"
+        : "Large";
+
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      elevation: 1,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        title: Text(
+          meal.foodName,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Portion: $portionText",
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            _buildNutritionRow(
+              calories: meal.calories,
+              protein: meal.protein,
+              carbs: meal.carbs,
+              fat: meal.fat,
+              compact: true,
+            ),
+          ],
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: Icon(Icons.edit, color: Colors.blue.shade700, size: 24),
+              onPressed: () async {
+                await widget.showEditDialog(meal.mealType, existingMeal: meal);
+                setState(() {});
+              },
+            ),
+            IconButton(
+              icon: Icon(Icons.delete, color: Colors.red.shade700, size: 24),
+              onPressed: () {
+                _showDeleteConfirmation(meal);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNutritionRow({
+    required int calories,
+    required double protein,
+    required double carbs,
+    required double fat,
+    bool compact = false,
+    bool isTotal = false,
+  }) {
+    final textStyle = compact
+        ? TextStyle(fontSize: 13, color: Colors.grey.shade700)
+        : TextStyle(
+      fontSize: 15,
+      fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
+      color: isTotal ? Colors.blue.shade800 : Colors.grey.shade800,
+    );
+
+    if (compact) {
+      // For compact view (meal items), use a column layout
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "🔥 $calories cal",
+            style: textStyle.copyWith(
+              color: Colors.red.shade600,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Text("🥩 ${protein.toStringAsFixed(1)}g", style: textStyle),
+              Text("🍚 ${carbs.toStringAsFixed(1)}g", style: textStyle),
+              Text("🥑 ${fat.toStringAsFixed(1)}g", style: textStyle),
+            ],
+          ),
+        ],
+      );
+    } else {
+      // For regular view (daily totals), use a responsive row layout
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "🔥 $calories calories",
+            style: textStyle.copyWith(
+              color: isTotal ? Colors.red.shade700 : Colors.red.shade600,
+              fontWeight: FontWeight.bold,
+              fontSize: isTotal ? 16 : 15,
+            ),
+          ),
+          const SizedBox(height: 6),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Use Wrap for smaller screens, Row for larger screens
+              if (constraints.maxWidth < 300) {
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    Text("🥩 Protein: ${protein.toStringAsFixed(1)}g", style: textStyle),
+                    Text("🍚 Carbs: ${carbs.toStringAsFixed(1)}g", style: textStyle),
+                    Text("🥑 Fat: ${fat.toStringAsFixed(1)}g", style: textStyle),
+                  ],
+                );
+              } else {
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        "🥩 ${protein.toStringAsFixed(1)}g protein",
+                        style: textStyle,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        "🍚 ${carbs.toStringAsFixed(1)}g carbs",
+                        style: textStyle,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        "🥑 ${fat.toStringAsFixed(1)}g fat",
+                        style: textStyle,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                );
+              }
+            },
+          ),
+        ],
+      );
+    }
+  }
+
+  IconData _getMealTypeIcon(String mealType) {
+    switch (mealType.toLowerCase()) {
+      case "breakfast":
+        return Icons.breakfast_dining;
+      case "lunch":
+        return Icons.lunch_dining;
+      case "dinner":
+        return Icons.dinner_dining;
+      case "snacks":
+        return Icons.local_cafe;
+      default:
+        return Icons.restaurant;
+    }
+  }
+
+  String _formatDate(String dateStr) {
+    try {
+      final parts = dateStr.split('-');
+      if (parts.length == 3) {
+        final year = int.parse(parts[0]);
+        final month = int.parse(parts[1]);
+        final day = int.parse(parts[2]);
+        final date = DateTime(year, month, day);
+        return "${_getWeekday(date.weekday)}, ${day.toString().padLeft(2, '0')}/${month.toString().padLeft(2, '0')}/$year";
+      }
+    } catch (e) {
+      // If parsing fails, return the original string
+    }
+    return dateStr;
+  }
+
+  String _getWeekday(int weekday) {
+    switch (weekday) {
+      case 1: return 'Monday';
+      case 2: return 'Tuesday';
+      case 3: return 'Wednesday';
+      case 4: return 'Thursday';
+      case 5: return 'Friday';
+      case 6: return 'Saturday';
+      case 7: return 'Sunday';
+      default: return '';
+    }
+  }
+
+  void _showDeleteConfirmation(MealLog meal) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Delete Meal?"),
+        content: Text("Are you sure you want to delete '${meal.foodName}' from ${meal.mealType}?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text("Cancel"),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                widget.mealLogs[meal.mealType]!.remove(meal);
+              });
+              Navigator.of(context).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text("Deleted ${meal.foodName}"),
+                  backgroundColor: Colors.green.shade700,
+                ),
+              );
+            },
+            child: const Text(
+              "Delete",
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
       ),
     );
   }
