@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'Medication/medicationHome.dart';
 import 'NutritionTrackingAndMealLogging.dart';
-import 'addMedic.dart';
 import 'familyConnect.dart';
 
 class HomePage extends StatelessWidget {
