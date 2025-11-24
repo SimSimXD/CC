@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'home.dart'; // Make sure home.dart has your HomePage widget
+import 'home.dart';
 
 void main() {
   runApp(const MyApp());
