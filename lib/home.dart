@@ -32,7 +32,7 @@ class HomePage extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const NutritionMeal(title: "Intake History"), // ✅ Provide title
+                    builder: (_) => NutritionMealPage(),
                   ),
                 );
               },
@@ -53,10 +53,11 @@ class HomePage extends StatelessWidget {
     );
   }
 
-  Widget _buildDashboardCard(
-      {required IconData icon,
-        required String title,
-        required VoidCallback onTap}) {
+  Widget _buildDashboardCard({
+    required IconData icon,
+    required String title,
+    required VoidCallback onTap,
+  }) {
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -72,6 +73,7 @@ class HomePage extends StatelessWidget {
             Text(
               title,
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
             )
           ],
         ),
