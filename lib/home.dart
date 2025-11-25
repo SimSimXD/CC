@@ -44,7 +44,7 @@ class HomePage extends StatelessWidget {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => FamilyConnect()),
+                  MaterialPageRoute(builder: (_) => FamilyConnectScreen()),
                 );
               },
             ),
