@@ -2,7 +2,7 @@ import 'package:care_companion/HydrationTracker.dart';
 import 'package:flutter/material.dart';
 import 'Medication/medicationHome.dart';
 import 'NutritionTrackingAndMealLogging.dart';
-import 'familyConnect.dart';
+import 'FamilyConnect/familyConnect.dart';
 
 class HomePage extends StatelessWidget {
   @override
