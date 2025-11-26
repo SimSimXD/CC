@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'dart:io';
-import 'package:image_picker/image_picker.dart';
-
+import '../medicationModel.dart';
 import 'addDescription.dart';
 
 class MedDosagePage extends StatefulWidget {
-  const MedDosagePage({super.key});
+  final Medication medication;
+
+  const MedDosagePage({super.key, required this.medication});
 
   @override
   State<MedDosagePage> createState() => _MedDosagePageState();
@@ -73,6 +73,11 @@ class _MedDosagePageState extends State<MedDosagePage> {
     selectedDuration = durations.first;
   }
 
+  void saveToMedication() {
+    widget.medication.dosage =
+    "${quantityCtrl.text} $selectedUnit, $selectedFrequency, $selectedMealTiming, $selectedDuration";
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -123,8 +128,8 @@ class _MedDosagePageState extends State<MedDosagePage> {
                             ),
                           ),
                           const Spacer(),
-                          const Text(
-                            "Med Name",
+                          Text(
+                            widget.medication.name,
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 26,
@@ -245,20 +250,22 @@ class _MedDosagePageState extends State<MedDosagePage> {
                                   if (quantityCtrl.text.isEmpty) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
-                                        content: Text(
-                                          'Please enter dosage quantity',
-                                        ),
+                                        content: Text('Please enter dosage quantity'),
                                         backgroundColor: Colors.red,
                                       ),
                                     );
                                     return;
                                   }
-                                  // Placeholder for next page
+
+                                  // Save dosage info to medication object
+                                  saveToMedication();
+
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (context) =>
-                                          const MedDescriptionPage(),
+                                      builder: (context) => MedDescriptionPage(
+                                        medication: widget.medication,  // pass forward
+                                      ),
                                     ),
                                   );
                                 },
@@ -351,3 +358,5 @@ class _MedDosagePageState extends State<MedDosagePage> {
     );
   }
 }
+
+

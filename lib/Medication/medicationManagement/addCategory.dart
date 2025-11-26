@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
-import 'addDescription.dart';
+import '../medicationModel.dart';
 import 'addDosage.dart';
 import 'addForm.dart';
+import 'addName.dart';
 
 class MedCategoryPage extends StatefulWidget {
-  const MedCategoryPage({super.key});
+  final Medication medication;
+
+  const MedCategoryPage({super.key, required this.medication});
 
   @override
   State<MedCategoryPage> createState() => _MedCategoryPageState();
 }
+
 
 class _MedCategoryPageState extends State<MedCategoryPage> {
   final TextEditingController searchCtrl = TextEditingController();
@@ -39,22 +43,23 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
       setState(() {
         categories.add(newCategory);
         filteredCategories = List.from(categories);
-        searchCtrl.text = newCategory; // auto-select
+        searchCtrl.text = newCategory;
+        widget.medication.category = newCategory;
       });
     }
-    // Navigate to next page
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => const MedFormPage()),
+      MaterialPageRoute(builder: (context) => MedDosagePage(medication: widget.medication)),
     );
   }
 
   // Navigate to next page for existing category
   void _selectCategory(String category) {
     searchCtrl.text = category;
+    widget.medication.category = category;
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => const MedDosagePage()),
+      MaterialPageRoute(builder: (context) => MedDosagePage(medication: widget.medication)),
     );
   }
 
@@ -143,9 +148,9 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
                             ),
                           ),
                           const Spacer(),
-                          const Text(
-                            "Med Name xxx",
-                            style: TextStyle(
+                          Text(
+                            widget.medication.name,
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 26,
                               fontWeight: FontWeight.bold,

@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../medicationModel.dart';
 import 'addForm.dart';
 
 class AddMedicationNamePage extends StatefulWidget {
@@ -10,38 +14,96 @@ class AddMedicationNamePage extends StatefulWidget {
 
 class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
   final TextEditingController searchCtrl = TextEditingController();
-
-  // Hardcoded list of medicines
-  final List<String> allMedicines = [
-    'Paracetamol',
-    'Aspirin',
-    'Ibuprofen',
-    'Amoxicillin',
-    'Ciprofloxacin',
-    'Metformin',
-    'Simvastatin',
-    'Omeprazole',
-    'Cetirizine',
-    'Loratadine',
-  ];
-
-  // List filtered by search query
   List<String> filteredMedicines = [];
+  Timer? _debounce;
+  bool isLoading = false;
+  String errorMessage = '';
+
+  // Popular global brands (hardcoded)
+  final List<String> globalBrands = [
+    'Panadol', 'Tylenol', 'Advil', 'Nurofen', 'Voltaren', 'Aspirin',
+    'Cataflam', 'Motrin', 'Claritin', 'Zyrtec'
+  ];
 
   @override
   void initState() {
     super.initState();
-    filteredMedicines = List.from(allMedicines);
+    filteredMedicines = List.from(globalBrands);
 
-    // Update the filtered list as the user types
-    searchCtrl.addListener(() {
-      final query = searchCtrl.text.toLowerCase();
+    searchCtrl.addListener(_onSearchChanged);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    searchCtrl.removeListener(_onSearchChanged);
+    searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged() {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), () async {
+      final query = searchCtrl.text.trim();
+      if (query.isEmpty) {
+        setState(() {
+          filteredMedicines = List.from(globalBrands);
+          errorMessage = '';
+        });
+        return;
+      }
+
       setState(() {
-        filteredMedicines = allMedicines
-            .where((med) => med.toLowerCase().contains(query))
-            .toList();
+        isLoading = true;
+        errorMessage = '';
       });
+
+      try {
+        final results = await fetchRxNormMedicines(query);
+        // Combine API results with local global brands that match query
+        final combined = globalBrands
+            .where((brand) =>
+            brand.toLowerCase().contains(query.toLowerCase()))
+            .toList();
+        combined.addAll(results);
+        setState(() {
+          filteredMedicines = combined.toSet().toList(); // Remove duplicates
+          isLoading = false;
+        });
+      } catch (e) {
+        setState(() {
+          filteredMedicines = [];
+          isLoading = false;
+          errorMessage = 'Error fetching medicines';
+        });
+      }
     });
+  }
+
+  // Fetch medicines from RxNorm API
+  Future<List<String>> fetchRxNormMedicines(String query) async {
+    final url =
+    Uri.parse('https://rxnav.nlm.nih.gov/REST/drugs.json?name=$query');
+    final response = await http.get(url);
+
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      final drugGroup = data['drugGroup'];
+      if (drugGroup != null && drugGroup['conceptGroup'] != null) {
+        List<String> meds = [];
+        for (var group in drugGroup['conceptGroup']) {
+          if (group['conceptProperties'] != null) {
+            for (var prop in group['conceptProperties']) {
+              meds.add(prop['name']);
+            }
+          }
+        }
+        return meds;
+      }
+      return [];
+    } else {
+      throw Exception('Failed to fetch medicines');
+    }
   }
 
   @override
@@ -50,14 +112,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
       backgroundColor: Colors.white,
       body: Stack(
         children: [
-          // Blue header background
-          Container(
-            height: 250,
-            width: double.infinity,
-            color: const Color(0xFF2E96B2),
-          ),
-
-          // Header content
+          Container(height: 250, width: double.infinity, color: const Color(0xFF2E96B2)),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
@@ -71,68 +126,35 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(15),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.1),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
+                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 4, offset: const Offset(0, 2))],
                         ),
                         child: IconButton(
                           onPressed: () => Navigator.pop(context),
-                          icon: const Icon(
-                            Icons.arrow_back_ios_new,
-                            color: Color(0xFF2E96B2),
-                            size: 28,
-                          ),
+                          icon: const Icon(Icons.arrow_back_ios_new, color: Color(0xFF2E96B2), size: 28),
                         ),
                       ),
                       const Spacer(),
-                      const Text(
-                        "Add Medication",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      const Text("Add Medication", style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
                       const Spacer(flex: 2),
                     ],
                   ),
                   const SizedBox(height: 50),
-                  const Text(
-                    "What med would you like to add?",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  const Text("What med would you like to add?", style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)),
                 ],
               ),
             ),
           ),
-
-          // White container with rounded corners
           Positioned(
             top: 220,
             left: 0,
             right: 0,
             bottom: 0,
             child: Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(30),
-                  topRight: Radius.circular(30),
-                ),
-              ),
+              decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.only(topLeft: Radius.circular(30), topRight: Radius.circular(30))),
               child: Padding(
                 padding: const EdgeInsets.only(top: 30),
                 child: Column(
                   children: [
-                    // Search bar
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: Container(
@@ -141,13 +163,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: Colors.grey.shade300),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
+                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4, offset: const Offset(0, 2))],
                         ),
                         child: Row(
                           children: [
@@ -162,33 +178,48 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                                 ),
                               ),
                             ),
-                            IconButton(
-                              onPressed: () {
-                                // Camera button (optional)
-                              },
-                              icon: const Icon(Icons.camera_alt_outlined),
-                            ),
+                            IconButton(onPressed: () {}, icon: const Icon(Icons.camera_alt_outlined)),
                           ],
                         ),
                       ),
                     ),
                     const SizedBox(height: 20),
-
-                    // Scrollable medicine list
                     Expanded(
-                      child: ListView.separated(
+                      child: isLoading
+                          ? const Center(child: CircularProgressIndicator())
+                          : errorMessage.isNotEmpty
+                          ? Center(child: Text(errorMessage))
+                          : ListView.separated(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         itemCount: filteredMedicines.length,
                         itemBuilder: (context, index) {
-                          final med = filteredMedicines[index];
+                          final selectedMed = filteredMedicines[index];
                           return ListTile(
                             leading: const Icon(Icons.medical_services_outlined),
-                            title: Text(med),
+                            title: Text(selectedMed),
                             onTap: () {
-                              setState(() {
-                                searchCtrl.text = med; // Auto-fill search bar
-                                filteredMedicines = [med]; // Optional: only show selected
-                              });
+                              // Create Medication object
+                              final med = Medication(
+                                id: UniqueKey().toString(), // or some ID generator
+                                name: selectedMed,
+                                dosage: '', // you can fill later
+                                stock: 0, // default
+                                refillThreshold: 0, // default
+                                category: '', // optional or default
+                                intakeHistory: [],
+                                  description: '',
+                                  icon: null,
+                                  color: null,
+                                  imagePath: '',
+                              );
+
+
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => MedFormPage(medication: med),
+                                ),
+                              );
                             },
                           );
                         },
@@ -196,37 +227,6 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                           color: Colors.grey.shade300,
                           thickness: 1,
                           height: 2.5,
-                        ),
-                      ),
-                    ),
-
-                    // Next button
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 20, 10, 55),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (context) => const MedFormPage()),
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF2E96B2),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          child: const Text(
-                            "Next",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
                         ),
                       ),
                     ),
