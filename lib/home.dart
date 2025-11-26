@@ -1,7 +1,8 @@
+import 'package:care_companion/HydrationTracker.dart';
 import 'package:flutter/material.dart';
 import 'Medication/medicationHome.dart';
 import 'NutritionTrackingAndMealLogging.dart';
-import 'familyConnect.dart';
+import 'FamilyConnect/familyConnect.dart';
 
 class HomePage extends StatelessWidget {
   @override
@@ -43,7 +44,17 @@ class HomePage extends StatelessWidget {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => FamilyConnect()),
+                  MaterialPageRoute(builder: (_) => FamilyConnectScreen()),
+                );
+              },
+            ),
+            _buildDashboardCard(
+              icon: Icons.water_drop,
+              title: "Hydration",
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => HydrationTrackerPage()),
                 );
               },
             ),
