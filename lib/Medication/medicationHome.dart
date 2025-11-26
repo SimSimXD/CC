@@ -1,8 +1,11 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../home.dart';
 import 'medicationDetails.dart';
 import 'medicationManagement/addName.dart';
 import 'medicationModel.dart';
+import '../services/firebase_service.dart'; // Import your Firebase service
 
 class MedicationHomePage extends StatefulWidget {
   @override
@@ -10,7 +13,8 @@ class MedicationHomePage extends StatefulWidget {
 }
 
 class _MedicationHomePageState extends State<MedicationHomePage> {
-  final MedicationController controller = MedicationController();
+  List<Medication> _medications = [];
+  bool _isLoading = true;
   String searchQuery = "";
   String selectedCategory = "All";
 
@@ -24,6 +28,51 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     "Diabetes",
     "Other"
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMedications();
+  }
+
+  Future<void> _loadMedications() async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final medications = await getMedicationsFromFirebase();
+      setState(() {
+        _medications = medications;
+        _isLoading = false;
+      });
+    } catch (e) {
+      print("Error loading medications: $e");
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _deleteMedication(String medicationId) async {
+    try {
+      final User? user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw Exception("No user logged in");
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('medications')
+          .doc(medicationId)
+          .delete();
+
+      // Reload medications after deletion
+      await _loadMedications();
+    } catch (e) {
+      print("Error deleting medication: $e");
+      rethrow;
+    }
+  }
 
   // Category icons
   IconData getCategoryIcon(String category) {
@@ -64,12 +113,12 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
   // Enhanced search function that searches both name and category
   List<Medication> searchMedications(String query) {
     if (query.isEmpty) {
-      return controller.medications;
+      return _medications;
     }
 
     final lowercaseQuery = query.toLowerCase();
 
-    return controller.medications.where((med) {
+    return _medications.where((med) {
       // Search in medication name
       final nameMatch = med.name.toLowerCase().contains(lowercaseQuery);
 
@@ -118,8 +167,8 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     }
 
     // Calculate statistics
-    final totalMeds = controller.medications.length;
-    final lowStockCount = controller.medications.where((m) =>
+    final totalMeds = _medications.length;
+    final lowStockCount = _medications.where((m) =>
     m.stock <= m.refillThreshold
     ).length;
 
@@ -156,51 +205,24 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                     // Top Bar
                     Row(
                       children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          child: IconButton(
-                            icon: Icon(
-                              Icons.arrow_back_ios_new,
-                              color: Colors.white,
-                              size: 24,
-                            ),
-                            onPressed: () {
-                              Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(builder: (_) => HomePage()),
-                              );
-                            },
-                          ),
-                        ),
+                        // Modern Back Button
+                        _buildModernBackButton(),
                         Spacer(),
                         Text(
                           "My Medications",
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 24,
+                            fontSize: 28,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 0.5,
                           ),
                         ),
                         Spacer(),
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.notifications_outlined,
-                              color: Colors.white,
-                              size: 24,
-                            ),
-                          ),
-                        ),
+                        // Refresh Button
+                        _buildRefreshButton(),
+                        SizedBox(width: 8),
+                        // Modern Report Button
+                        _buildModernReportButton(),
                       ],
                     ),
                     SizedBox(height: 24),
@@ -234,6 +256,13 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
               ),
             ),
           ),
+
+          // Loading Indicator
+          if (_isLoading)
+            LinearProgressIndicator(
+              backgroundColor: Color(0xFF2E96B2).withOpacity(0.2),
+              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2E96B2)),
+            ),
 
           // SEARCH BAR
           Container(
@@ -396,7 +425,9 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
 
           // MEDICATION LIST
           Expanded(
-            child: meds.isEmpty
+            child: _isLoading
+                ? _buildLoadingState()
+                : meds.isEmpty
                 ? _buildEmptyState()
                 : ListView.builder(
               padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -428,11 +459,11 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                           context,
                           MaterialPageRoute(
                             builder: (_) => MedicationDetailPage(
-                              controller: controller,
-                              med: med,
+                              medication: med,
+                              onMedicationUpdated: _loadMedications,
                             ),
                           ),
-                        ).then((_) => setState(() {}));
+                        );
                       },
                       child: Padding(
                         padding: EdgeInsets.all(16),
@@ -623,7 +654,8 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                 context,
                 MaterialPageRoute(builder: (_) => AddMedicationNamePage()),
               );
-              setState(() {});
+              // Reload medications after adding new one
+              await _loadMedications();
             },
             child: Icon(
               Icons.add_rounded,
@@ -637,6 +669,338 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     );
   }
 
+  // Modern Back Button Widget
+  Widget _buildModernBackButton() {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => HomePage()),
+        ),
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.9),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: const Center(
+            child: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: Color(0xFF1A1A1A),
+              size: 20,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Refresh Button Widget
+  Widget _buildRefreshButton() {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _loadMedications,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.9),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Center(
+            child: Icon(
+              Icons.refresh_rounded,
+              color: Color(0xFF2E96B2),
+              size: 20,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Modern Report Button Widget
+  Widget _buildModernReportButton() {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          _showSummaryReport(context);
+        },
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.9),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: const Center(
+            child: Icon(
+              Icons.analytics_outlined,
+              color: Color(0xFF2E96B2),
+              size: 20,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showSummaryReport(BuildContext context) {
+    final totalMeds = _medications.length;
+    final lowStockCount = _medications.where((m) => m.stock <= m.refillThreshold).length;
+    final criticalStockCount = _medications.where((m) => m.stock <= (m.refillThreshold * 0.5)).length;
+
+    // Calculate category distribution
+    final categoryCounts = <String, int>{};
+    for (final med in _medications) {
+      final category = med.category ?? "Other";
+      categoryCounts[category] = (categoryCounts[category] ?? 0) + 1;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return Container(
+          margin: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.1),
+                blurRadius: 20,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2E96B2).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.analytics_rounded,
+                        color: Color(0xFF2E96B2),
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      "Medication Summary",
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1A1A1A),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+
+                // Quick Stats
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildSummaryStat(
+                        value: totalMeds.toString(),
+                        label: "Total Medications",
+                        color: Color(0xFF2E96B2),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildSummaryStat(
+                        value: lowStockCount.toString(),
+                        label: "Low Stock",
+                        color: Color(0xFFF59E0B),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildSummaryStat(
+                        value: criticalStockCount.toString(),
+                        label: "Critical Stock",
+                        color: Color(0xFFFF6B6B),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildSummaryStat(
+                        value: "${_medications.fold(0, (sum, med) => sum + med.stock)}",
+                        label: "Total Stock",
+                        color: Color(0xFF4ECDC4),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+
+                // Category Distribution
+                const Text(
+                  "Category Distribution",
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1A1A1A),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...categoryCounts.entries.map((entry) =>
+                    _buildCategoryRow(entry.key, entry.value, totalMeds)
+                ).toList(),
+
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2E96B2),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: const Text("Close Summary"),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSummaryStat({
+    required String value,
+    required String label,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: color.withOpacity(0.2),
+          width: 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: color.withOpacity(0.7),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryRow(String category, int count, int total) {
+    final percentage = (count / total * 100).toStringAsFixed(1);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: getCategoryColor(category).withOpacity(0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              getCategoryIcon(category),
+              size: 16,
+              color: getCategoryColor(category),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              category,
+              style: const TextStyle(
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF1A1A1A),
+              ),
+            ),
+          ),
+          Text(
+            "$count ($percentage%)",
+            style: TextStyle(
+              color: Colors.grey[600],
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatCard({
     required IconData icon,
     required String count,
@@ -644,7 +1008,7 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     required Color color,
   }) {
     return Container(
-      padding: EdgeInsets.all(16),
+      padding: EdgeInsets.all(19),
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(20),
@@ -652,7 +1016,7 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
       child: Row(
         children: [
           Container(
-            padding: EdgeInsets.all(8),
+            padding: EdgeInsets.all(6),
             decoration: BoxDecoration(
               color: Color(0xFF2E96B2).withOpacity(0.1),
               borderRadius: BorderRadius.circular(12),
@@ -680,6 +1044,27 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoadingState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircularProgressIndicator(
+            color: Color(0xFF2E96B2),
+          ),
+          SizedBox(height: 16),
+          Text(
+            "Loading medications...",
+            style: TextStyle(
+              color: Colors.grey[600],
+              fontSize: 16,
+            ),
           ),
         ],
       ),
@@ -798,9 +1183,25 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            onPressed: () {
-              setState(() => controller.deleteMedication(med.id));
-              Navigator.pop(context);
+            onPressed: () async {
+              try {
+                await _deleteMedication(med.id);
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text("${med.name} deleted successfully"),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+              } catch (e) {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text("Failed to delete medication"),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
             },
             child: Text("Delete"),
           ),

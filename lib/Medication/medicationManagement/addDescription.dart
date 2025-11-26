@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'addForm.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'addRefillAlert.dart';
+import '../medicationModel.dart';
 
 class MedDescriptionPage extends StatefulWidget {
-  const MedDescriptionPage({super.key});
+  final Medication medication;
+
+  const MedDescriptionPage({super.key, required this.medication});
 
   @override
   State<MedDescriptionPage> createState() => _MedDescriptionPageState();
@@ -16,13 +18,13 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
   File? imageFile;
   final ImagePicker _picker = ImagePicker();
 
-  // Icon & color selection
   final List<IconData> medicineIcons = [
     Icons.local_hospital,
     Icons.medical_services,
     Icons.healing,
     Icons.local_pharmacy,
   ];
+
   final List<Color> medicineColors = [
     Colors.blue,
     Colors.red,
@@ -34,10 +36,9 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
   Color? selectedColor;
 
   Future<void> pickImage(ImageSource source) async {
-    final XFile? pickedFile = await _picker.pickImage(
-      source: source,
-      imageQuality: 70,
-    );
+    final XFile? pickedFile =
+    await _picker.pickImage(source: source, imageQuality: 70);
+
     if (pickedFile != null) {
       setState(() {
         imageFile = File(pickedFile.path);
@@ -51,11 +52,7 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
       children: [
         const Text(
           "Choose Icon",
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: Colors.black87,
-          ),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
         Row(
@@ -63,9 +60,7 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
             bool isSelected = icon == selectedIcon;
             return GestureDetector(
               onTap: () {
-                setState(() {
-                  selectedIcon = icon;
-                });
+                setState(() => selectedIcon = icon);
               },
               child: Container(
                 margin: const EdgeInsets.only(right: 12),
@@ -74,7 +69,7 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                   color: isSelected ? Colors.grey.shade300 : Colors.grey.shade100,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, size: 28, color: Colors.black87),
+                child: Icon(icon, size: 28),
               ),
             );
           }).toList(),
@@ -89,11 +84,7 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
       children: [
         const Text(
           "Choose Color",
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: Colors.black87,
-          ),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
         Row(
@@ -101,9 +92,7 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
             bool isSelected = color == selectedColor;
             return GestureDetector(
               onTap: () {
-                setState(() {
-                  selectedColor = color;
-                });
+                setState(() => selectedColor = color);
               },
               child: Container(
                 margin: const EdgeInsets.only(right: 12),
@@ -112,7 +101,9 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                 decoration: BoxDecoration(
                   color: color,
                   shape: BoxShape.circle,
-                  border: isSelected ? Border.all(width: 3, color: Colors.black) : null,
+                  border: isSelected
+                      ? Border.all(width: 3, color: Colors.black)
+                      : null,
                 ),
               ),
             );
@@ -122,13 +113,22 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
     );
   }
 
+  void saveToMedication() {
+    widget.medication.description = descriptionCtrl.text;
+    widget.medication.icon = selectedIcon?.codePoint;
+    widget.medication.color = selectedColor?.value;
+
+    if (imageFile != null) {
+      widget.medication.imagePath = imageFile!.path;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF2E96B2),
       body: Stack(
         children: [
-          // Blue header background
           Container(
             height: 250,
             width: double.infinity,
@@ -137,7 +137,6 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
 
           Column(
             children: [
-              // Header with SafeArea only for top
               SafeArea(
                 bottom: false,
                 child: Padding(
@@ -170,9 +169,9 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                             ),
                           ),
                           const Spacer(),
-                          const Text(
-                            "Med Name xxx",
-                            style: TextStyle(
+                          Text(
+                            widget.medication.name ?? "Medicine",
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 26,
                               fontWeight: FontWeight.bold,
@@ -195,7 +194,6 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                 ),
               ),
 
-              // White container for content
               Expanded(
                 child: ClipRRect(
                   borderRadius: const BorderRadius.only(
@@ -203,92 +201,84 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                     topRight: Radius.circular(30),
                   ),
                   child: Container(
-                    decoration: const BoxDecoration(color: Colors.white),
-                    child: SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.only(
-                          top: 30,
-                          left: 20,
-                          right: 20,
-                          bottom: 20,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Icon & Color Selection
-                            iconSelector(),
-                            const SizedBox(height: 16),
-                            colorSelector(),
-                            const SizedBox(height: 20),
+                    color: Colors.white,
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          iconSelector(),
+                          const SizedBox(height: 16),
+                          colorSelector(),
+                          const SizedBox(height: 20),
 
-                            // Description input
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: Colors.grey.shade100,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.grey.shade300),
-                              ),
-                              child: TextField(
-                                controller: descriptionCtrl,
-                                maxLines: 4,
-                                decoration: const InputDecoration(
-                                  hintText: "Enter description (optional)",
-                                  border: InputBorder.none,
-                                ),
+                          Container(
+                            padding:
+                            const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade100,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.grey.shade300),
+                            ),
+                            child: TextField(
+                              controller: descriptionCtrl,
+                              maxLines: 4,
+                              decoration: const InputDecoration(
+                                hintText: "Enter description (optional)",
+                                border: InputBorder.none,
                               ),
                             ),
-                            const SizedBox(height: 20),
+                          ),
 
-                            // Photo upload area
-                            GestureDetector(
-                              onTap: () {
-                                showModalBottomSheet(
-                                  context: context,
-                                  builder: (context) => SizedBox(
-                                    height: 120,
-                                    child: Column(
-                                      children: [
-                                        ListTile(
-                                          leading: const Icon(Icons.camera_alt),
-                                          title: const Text("Take Photo"),
-                                          onTap: () {
-                                            Navigator.pop(context);
-                                            pickImage(ImageSource.camera);
-                                          },
-                                        ),
-                                        ListTile(
-                                          leading: const Icon(Icons.photo_library),
-                                          title: const Text("Choose from Gallery"),
-                                          onTap: () {
-                                            Navigator.pop(context);
-                                            pickImage(ImageSource.gallery);
-                                          },
-                                        ),
-                                      ],
-                                    ),
+                          const SizedBox(height: 20),
+
+                          GestureDetector(
+                            onTap: () {
+                              showModalBottomSheet(
+                                context: context,
+                                builder: (context) => SizedBox(
+                                  height: 120,
+                                  child: Column(
+                                    children: [
+                                      ListTile(
+                                        leading: const Icon(Icons.camera_alt),
+                                        title: const Text("Take Photo"),
+                                        onTap: () {
+                                          Navigator.pop(context);
+                                          pickImage(ImageSource.camera);
+                                        },
+                                      ),
+                                      ListTile(
+                                        leading: const Icon(Icons.photo_library),
+                                        title: const Text("Choose from Gallery"),
+                                        onTap: () {
+                                          Navigator.pop(context);
+                                          pickImage(ImageSource.gallery);
+                                        },
+                                      ),
+                                    ],
                                   ),
-                                );
-                              },
-                              child: Container(
-                                height: 150,
-                                width: double.infinity,
-                                decoration: BoxDecoration(
-                                  color: Colors.grey.shade200,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: Colors.grey.shade300),
-                                  image: imageFile != null
-                                      ? DecorationImage(
-                                    image: FileImage(imageFile!),
-                                    fit: BoxFit.cover,
-                                  )
-                                      : null,
                                 ),
-                                child: imageFile == null
-                                    ? Column(
+                              );
+                            },
+                            child: Container(
+                              height: 150,
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade200,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.grey.shade300),
+                                image: imageFile != null
+                                    ? DecorationImage(
+                                  image: FileImage(imageFile!),
+                                  fit: BoxFit.cover,
+                                )
+                                    : null,
+                              ),
+                              child: imageFile == null
+                                  ?  Center(
+                                child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
-                                  children: const [
+                                  children: [
                                     Icon(Icons.camera_alt_outlined,
                                         size: 40, color: Colors.grey),
                                     SizedBox(height: 10),
@@ -300,75 +290,81 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                                       ),
                                     ),
                                   ],
-                                )
-                                    : null,
-                              ),
+                                ),
+                              )
+                                  : null,
                             ),
-                            const Spacer(),
+                          ),
 
-                            // Skip & Next buttons
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => const MedRefillPage(),
+                          const Spacer(),
+
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () {
+                                    saveToMedication();
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => MedRefillPage(
+                                          medication: widget.medication,
                                         ),
-                                      );
-                                    },
-                                    style: OutlinedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(vertical: 14),
-                                      side: const BorderSide(color: Colors.grey),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
                                       ),
+                                    );
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                    side: const BorderSide(color: Colors.grey),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
-                                    child: const Text(
-                                      "Skip",
-                                      style: TextStyle(
+                                  ),
+                                  child: const Text(
+                                    "Skip",
+                                    style: TextStyle(
                                         fontSize: 18,
                                         color: Colors.grey,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
+                                        fontWeight: FontWeight.bold),
                                   ),
                                 ),
-                                const SizedBox(width: 20),
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: () {
-                                      // Save selectedIcon, selectedColor, descriptionCtrl.text, imageFile
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => const MedRefillPage(),
+                              ),
+                              const SizedBox(width: 20),
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: () {
+                                    saveToMedication();
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => MedRefillPage(
+                                          medication: widget.medication,
                                         ),
-                                      );
-                                    },
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF2E96B2),
-                                      padding: const EdgeInsets.symmetric(vertical: 14),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
                                       ),
+                                    );
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF2E96B2),
+                                    padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
-                                    child: const Text(
-                                      "Next",
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                      ),
+                                  ),
+                                  child: const Text(
+                                    "Next",
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ],
-                        ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ),

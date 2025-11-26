@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'addCategory.dart';
+import '../medicationModel.dart';
 
 class MedFormPage extends StatefulWidget {
-  const MedFormPage({super.key});
+  final Medication medication;
+
+  const MedFormPage({super.key, required this.medication}); // <- require it
 
   @override
   State<MedFormPage> createState() => _MedFormPageState();
@@ -50,7 +53,7 @@ class _MedFormPageState extends State<MedFormPage> {
       Future.delayed(const Duration(seconds: 2), () {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => const MedCategoryPage()),
+          MaterialPageRoute(builder: (context) => MedCategoryPage(medication: widget.medication)),
         );
       });
     }
@@ -93,7 +96,7 @@ class _MedFormPageState extends State<MedFormPage> {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const MedCategoryPage()),
+                  MaterialPageRoute(builder: (context) => MedCategoryPage(medication: widget.medication)),
                 );
               },
             ),
@@ -154,8 +157,8 @@ class _MedFormPageState extends State<MedFormPage> {
                             ),
                           ),
                           const Spacer(),
-                          const Text(
-                            "Med Name xxx",
+                           Text(
+                            widget.medication.name,
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 26,
