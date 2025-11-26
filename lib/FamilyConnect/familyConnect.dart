@@ -5,9 +5,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 // Import your other pages (replace with your actual page names)
-import '../home.dart'; // Replace with your actual home page import
+import '../AccountManagement/login.dart';
+import '../home.dart';
 import '../NutritionTrackingAndMealLogging.dart';
-import '../FamilyConnect/AddDependent.dart'; // Replace with your actual nutrition page import
+import '../FamilyConnect/AddDependent.dart';
 
 class FamilyConnectScreen extends StatefulWidget {
   const FamilyConnectScreen({super.key});
@@ -17,21 +18,18 @@ class FamilyConnectScreen extends StatefulWidget {
 }
 
 class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
-  String userName = "User"; // Default name
+  String userName = "User";
   final Color primaryColor = const Color(0xFF2E96B2);
   final Color sosColor = const Color(0xFFC60505);
   bool _showSlideDrawer = false;
 
-  // Add GlobalKey for Scaffold
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-
-  // Mock data for dependents and care members (replace with your actual data)
-  List<String> dependents = ["Parent", "Grandparent"];
-  List<String> careMembers = ["Dr. Smith", "Nurse Jane", "Brother"];
 
   @override
   void initState() {
     super.initState();
+    User? user = FirebaseAuth.instance.currentUser;
+    print('Current user: ${user?.email}');
     _fetchUserName();
   }
 
@@ -39,6 +37,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     try {
       User? user = FirebaseAuth.instance.currentUser;
       if (user != null) {
+        print('✅ User is logged in: ${user.email}');
         QuerySnapshot userQuery = await FirebaseFirestore.instance
             .collection('user')
             .doc(user.uid)
@@ -49,16 +48,34 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
           DocumentSnapshot userDoc = userQuery.docs.first;
           Map<String, dynamic> userData = userDoc.data() as Map<String, dynamic>;
           setState(() {
-            userName = userData['UserName'] ?? "User";
+            userName = userData['UserName'] ?? user.email ?? "User";
+          });
+        } else {
+          print('⚠️ User document not found, using email as name');
+          setState(() {
+            userName = user.email ?? "User";
           });
         }
+      } else {
+        print('❌ No user logged in, using default name');
+        setState(() {
+          userName = "User";
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => LoginPage()),
+          );
+        });
       }
     } catch (e) {
-      print("Error fetching username: $e");
+      print("❌ Error fetching username: $e");
+      setState(() {
+        userName = "User";
+      });
     }
   }
 
-  // Toggle slide drawer
   void _toggleSlideDrawer() {
     setState(() {
       _showSlideDrawer = !_showSlideDrawer;
@@ -67,19 +84,18 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
 
   // Build the slide-down drawer
   Widget _buildSlideDownDrawer() {
-    return AnimatedPositioned(
-      duration: Duration(milliseconds: 300),
-      top: _showSlideDrawer ? 0 : -500,
+    return Positioned(
+      top: _showSlideDrawer ? 40 : -500, // CHANGED from 0 to 40 to match content padding
       left: 0,
       right: 0,
       child: Material(
         elevation: 8,
         child: Container(
           width: double.infinity,
-          padding: EdgeInsets.all(20),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Color(0xFF2E96B2),
-            borderRadius: BorderRadius.only(
+            color: const Color(0xFF2E96B2),
+            borderRadius: const BorderRadius.only(
               bottomLeft: Radius.circular(16),
               bottomRight: Radius.circular(16),
             ),
@@ -87,7 +103,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               BoxShadow(
                 color: Colors.black26,
                 blurRadius: 10,
-                offset: Offset(0, 4),
+                offset: const Offset(0, 4),
               ),
             ],
           ),
@@ -99,8 +115,8 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 40),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 20),
                       child: Text(
                         "What would you like to add?",
                         style: TextStyle(
@@ -111,17 +127,15 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                       ),
                     ),
                     IconButton(
-                      padding: const EdgeInsets.only(top: 40),
-                      icon: Icon(Icons.close, color: Colors.white, size: 28),
-                      onPressed: () {
-                        _toggleSlideDrawer();
-                      },
+                      padding: const EdgeInsets.only(top: 20),
+                      icon: const Icon(Icons.close, color: Colors.white, size: 28),
+                      onPressed: _toggleSlideDrawer,
                     ),
                   ],
                 ),
               ),
 
-              // Action Items - ADD DEBUG PRINT HERE
+              // Action Items
               _buildSlideDrawerItem(
                 title: "Add Medicine",
                 onTap: () {
@@ -146,21 +160,11 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               _buildSlideDrawerItem(
                 title: "Add Dependent",
                 onTap: () {
-                  print('Add Dependent tapped - Starting navigation');
-                  _toggleSlideDrawer();
-
-                  // Add a small delay to ensure drawer closes first
-                  Future.delayed(Duration(milliseconds: 300), () {
-                    print('Navigating to AddDependent...');
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => AddDependent()),
-                    ).then((_) {
-                      print('Navigation completed');
-                    }).catchError((error) {
-                      print('Navigation error: $error');
-                    });
-                  });
+                  _toggleSlideDrawer();   // instantly hides
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AddDependent()),
+                  );
                 },
               ),
               _buildSlideDrawerItem(
@@ -177,6 +181,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     );
   }
 
+
   Widget _buildSlideDrawerItem({
     required String title,
     required VoidCallback onTap,
@@ -186,14 +191,14 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
       child: TextButton(
         onPressed: onTap,
         style: TextButton.styleFrom(
-          padding: EdgeInsets.symmetric(vertical: 18, horizontal: 0), // Increased vertical padding
+          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 0),
           alignment: Alignment.centerLeft,
         ),
         child: Padding(
-          padding: const EdgeInsets.only(left: 10), // Moved text slightly to the right
+          padding: const EdgeInsets.only(left: 10),
           child: Text(
             title,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w500,
               color: Colors.white,
@@ -207,19 +212,21 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      key: _scaffoldKey, // Add the key here
+      key: _scaffoldKey,
       backgroundColor: Colors.white,
       drawer: _buildDrawer(),
       body: Stack(
         children: [
-          // Main content with gesture detector to close drawer
+          // Main content with proper top padding
           GestureDetector(
+            behavior: HitTestBehavior.translucent,   // ← FIX
             onTap: () {
               if (_showSlideDrawer) {
                 _toggleSlideDrawer();
               }
             },
-            child: SafeArea(
+            child: Container(
+              padding: const EdgeInsets.only(top: 40), // Added top padding of 40
               child: Column(
                 children: [
                   // Header with User Info
@@ -242,19 +249,18 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
             ),
           ),
 
-          // Slide-down Drawer
-          _buildSlideDownDrawer(),
-
-          // Overlay to close drawer when tapping outside (only when drawer is open)
+          // Overlay to close drawer when tapping outside
           if (_showSlideDrawer)
             Positioned.fill(
               child: GestureDetector(
+                behavior: HitTestBehavior.translucent,   // ← FIX
                 onTap: _toggleSlideDrawer,
-                child: Container(
-                  color: Colors.transparent, // Transparent overlay
-                ),
-              ),
+                child: Container(color: Colors.transparent),
+              )
             ),
+
+          // Slide-down Drawer
+          _buildSlideDownDrawer(),
         ],
       ),
       bottomNavigationBar: Padding(
@@ -264,8 +270,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     );
   }
 
-  // === ALL YOUR EXISTING METHODS REMAIN EXACTLY THE SAME ===
-
+  // Rest of your methods remain exactly the same...
   // Navigation methods
   void _navigateToHomePage(BuildContext context) {
     Navigator.pushReplacement(
@@ -283,7 +288,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
 
   void _navigateToFamilyConnect(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('You are already on Family Connect')),
+      const SnackBar(content: Text('You are already on Family Connect')),
     );
   }
 
@@ -300,7 +305,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Color(0xFF2E96B2),
+                color: const Color(0xFF2E96B2),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -312,7 +317,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                       'assets/icons/user.svg',
                       width: 36,
                       height: 37,
-                      color: Color(0xFF2E96B2),
+                      color: const Color(0xFF2E96B2),
                     ),
                   ),
                   const SizedBox(height: 15),
@@ -341,8 +346,8 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8, horizontal: 8),
                     child: Text(
                       "My Profile",
                       style: TextStyle(
@@ -359,13 +364,13 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: Color(0xFF2E96B2),
+                        color: const Color(0xFF2E96B2),
                         shape: BoxShape.circle,
                       ),
                     ),
                     title: Text(
-                      userName, // Changed to use dynamic username
-                      style: TextStyle(fontSize: 14),
+                      userName,
+                      style: const TextStyle(fontSize: 14),
                     ),
                     onTap: () {
                       Navigator.pop(context);
@@ -379,14 +384,14 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
             // Dependents Section
             _buildDrawerSection(
               title: "Dependent",
-              items: ["Mother", "Father", "Grandfather"],
+              items: const ["Mother", "Father", "Grandfather"],
               icon: Icons.family_restroom,
             ),
 
             // Care Team Section
             _buildDrawerSection(
               title: "Care Team",
-              items: ["Lau"],
+              items: const ["Lau"],
               icon: Icons.medical_services,
             ),
 
@@ -401,8 +406,8 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: ListTile(
-                  leading: Icon(Icons.logout, color: Colors.red, size: 24),
-                  title: Text(
+                  leading: const Icon(Icons.logout, color: Colors.red, size: 24),
+                  title: const Text(
                     'Logout',
                     style: TextStyle(
                       color: Colors.red,
@@ -437,11 +442,11 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
             child: Row(
               children: [
-                Icon(icon, color: Color(0xFF2E96B2), size: 20),
+                Icon(icon, color: const Color(0xFF2E96B2), size: 20),
                 const SizedBox(width: 8),
                 Text(
                   title,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: Colors.black,
@@ -457,13 +462,13 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               width: 8,
               height: 8,
               decoration: BoxDecoration(
-                color: Color(0xFF2E96B2),
+                color: const Color(0xFF2E96B2),
                 shape: BoxShape.circle,
               ),
             ),
             title: Text(
               item,
-              style: TextStyle(fontSize: 14),
+              style: const TextStyle(fontSize: 14),
             ),
             onTap: () {
               print('Tapped on: $item');
@@ -481,21 +486,23 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
-          title: Text('Logout'),
-          content: Text('Are you sure you want to logout?'),
+          title: const Text('Logout'),
+          content: const Text('Are you sure you want to logout?'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('Cancel'),
+              child: const Text('Cancel'),
             ),
             TextButton(
               onPressed: () {
-                Navigator.pop(context); // Close dialog
-                // Add your logout logic here
-                // FirebaseAuth.instance.signOut();
-                // Navigator.pushReplacement(...);
+                Navigator.pop(context);
+                FirebaseAuth.instance.signOut();
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (context) => LoginPage()),
+                );
               },
-              child: Text('Logout', style: TextStyle(color: Colors.red)),
+              child: const Text('Logout', style: TextStyle(color: Colors.red)),
             ),
           ],
         );
@@ -517,7 +524,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => ManageDependent()),
+                MaterialPageRoute(builder: (context) => const ManageDependent()),
               );
             },
           ),
@@ -542,7 +549,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
           // User Icon - Now opens the drawer using the GlobalKey
           GestureDetector(
             onTap: () {
-              _scaffoldKey.currentState?.openDrawer(); // Use GlobalKey to open drawer
+              _scaffoldKey.currentState?.openDrawer();
             },
             child: Container(
               width: 52,
@@ -602,7 +609,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               height: 40,
               color: primaryColor,
             ),
-            onPressed: _toggleSlideDrawer, // Changed to open slide drawer
+            onPressed: _toggleSlideDrawer,
           ),
         ],
       ),
@@ -714,7 +721,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
   Widget _buildBottomNavigationBar() {
     return Container(
       height: 120,
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
       ),
       child: Row(
@@ -768,7 +775,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
           const SizedBox(height: 4),
           Text(
             label,
-            style: TextStyle(
+            style: const TextStyle(
               color: Color(0xFF2E96B2),
               fontSize: 16,
               fontWeight: FontWeight.w600,
@@ -795,7 +802,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
             color: const Color(0xFF2E96B2),
           ),
           const SizedBox(height: 2),
-          Column(
+          const Column(
             children: [
               Text(
                 "Family",
