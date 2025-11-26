@@ -68,33 +68,50 @@ class _ManageDependentState extends State<ManageDependent>
           appBar: AppBar(
             backgroundColor: Colors.white,
             elevation: 0,
-            leading: IconButton(
-              icon: SvgPicture.asset(
-                'assets/icons/back_arrow.svg',
-                width: 24,
-                height: 24,
-                color: primaryColor,
+            leadingWidth: 75, // <-- important, allows more space for leading widget
+            leading: Padding(
+              padding: const EdgeInsets.only(left: 20.0), // padding from screen edge
+              child: GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  width: 51,
+                  height: 51,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2E96B2),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Center(
+                    child: SvgPicture.asset(
+                      'assets/icons/upbutton.svg',
+                      width: 19,
+                      height: 38,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
               ),
-              onPressed: () => Navigator.pop(context),
             ),
             title: const Text(
               'Dependent List',
               style: TextStyle(
                 color: Colors.black,
-                fontSize: 20,
+                fontSize: 24,
                 fontWeight: FontWeight.bold,
               ),
             ),
             centerTitle: true,
             actions: [
-              IconButton(
-                icon: SvgPicture.asset(
-                  'assets/icons/Plus.svg',
-                  width: 40,
-                  height: 40,
-                  color: primaryColor,
+              Padding(
+                padding: const EdgeInsets.only(right: 20.0), // add padding from right edge
+                child: IconButton(
+                  icon: SvgPicture.asset(
+                    'assets/icons/Plus.svg',
+                    width: 40,
+                    height: 40,
+                    color: primaryColor,
+                  ),
+                  onPressed: _toggleSlideDrawer,
                 ),
-                onPressed: _toggleSlideDrawer,
               ),
             ],
           ),
@@ -153,37 +170,6 @@ class _ManageDependentState extends State<ManageDependent>
                   },
                 ),
               ),
-
-              // Add Dependent Button
-              Container(
-                width: double.infinity,
-                height: 50,
-                margin: const EdgeInsets.only(bottom: 20),
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (context) => const AddDependent()),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryColor,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    elevation: 3,
-                  ),
-                  child: const Text(
-                    'Add Dependent',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
@@ -197,7 +183,7 @@ class _ManageDependentState extends State<ManageDependent>
       elevation: 8,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.only(top: 40, left: 20, right: 20, bottom: 20),
         decoration: BoxDecoration(
           color: const Color(0xFF2E96B2),
           borderRadius: const BorderRadius.only(
@@ -294,42 +280,57 @@ class _ManageDependentState extends State<ManageDependent>
   // Dependent Item
   Widget _buildDependentItem(String name) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 25),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFFE5E5E5), width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 4,
+            color: Colors.black.withOpacity(0.5),
+            blurRadius: 2,
             offset: const Offset(0, 2),
           ),
         ],
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: primaryColor.withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
+          // User icon
+          SizedBox(
+            width: 44,
+            height: 44,
             child: Center(
-              child: SvgPicture.asset(
-                'assets/icons/user.svg',
-                width: 20,
-                height: 20,
-                color: primaryColor,
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.5),
+                      blurRadius: 2,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Center(
+                  child: SvgPicture.asset(
+                    'assets/icons/user.svg',
+                    width: 31,
+                    height: 32,
+                    color: primaryColor,
+                  ),
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 12),
           Expanded(
             child: Text(
               name,
+              textAlign: TextAlign.center, // ✅ Correct property
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
@@ -337,64 +338,7 @@ class _ManageDependentState extends State<ManageDependent>
               ),
             ),
           ),
-          IconButton(
-            icon: SvgPicture.asset(
-              'assets/icons/edit.svg',
-              width: 20,
-              height: 20,
-              color: primaryColor,
-            ),
-            onPressed: () {},
-          ),
-          IconButton(
-            icon: SvgPicture.asset(
-              'assets/icons/delete.svg',
-              width: 20,
-              height: 20,
-              color: Colors.red,
-            ),
-            onPressed: () {
-              _showDeleteDialog(name);
-            },
-          ),
         ],
-      ),
-    );
-  }
-
-  void _showDeleteDialog(String name) {
-    showDialog(
-      context: context,
-      builder: (_) {
-        return AlertDialog(
-          title: const Text('Delete Dependent'),
-          content: Text('Are you sure you want to delete $name?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('Cancel', style: TextStyle(color: Colors.grey[600])),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _deleteDependent(name);
-              },
-              child: const Text('Delete', style: TextStyle(color: Colors.red)),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _deleteDependent(String name) {
-    setState(() {
-      dependents.remove(name);
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$name has been removed'),
-        backgroundColor: Colors.green,
       ),
     );
   }
