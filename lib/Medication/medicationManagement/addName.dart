@@ -202,18 +202,20 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                               final med = Medication(
                                 id: UniqueKey().toString(), // or some ID generator
                                 name: selectedMed,
-                                dosage: '', // you can fill later
+                                dosageQuantity: 1, // default quantity, can update later
+                                dosageUnit: 'tablet(s)', // default unit
+                                frequency: 'Once daily', // default or selected
+                                mealTiming: 'After meal', // default or selected
+                                duration: {'value': 0, 'type': 'Ongoing'}, // default duration
                                 stock: 0, // default
                                 refillThreshold: 0, // default
                                 category: '', // optional or default
                                 intakeHistory: [],
-                                  description: '',
-                                  icon: null,
-                                  color: null,
-                                  imagePath: '',
+                                description: '',
+                                icon: null,
+                                color: null,
+                                imagePath: '',
                               );
-
-
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(

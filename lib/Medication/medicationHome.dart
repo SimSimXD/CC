@@ -2,10 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../home.dart';
+import '../services/firebase_service.dart' as firebaseService;
 import 'medicationDetails.dart';
 import 'medicationManagement/addName.dart';
 import 'medicationModel.dart';
-import '../services/firebase_service.dart'; // Import your Firebase service
+import 'medicationReport.dart';
+
 
 class MedicationHomePage extends StatefulWidget {
   @override
@@ -41,7 +43,7 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     });
 
     try {
-      final medications = await getMedicationsFromFirebase();
+      final medications = await firebaseService.getMedicationsFromFirebase();
       setState(() {
         _medications = medications;
         _isLoading = false;
@@ -218,9 +220,6 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                           ),
                         ),
                         Spacer(),
-                        // Refresh Button
-                        _buildRefreshButton(),
-                        SizedBox(width: 8),
                         // Modern Report Button
                         _buildModernReportButton(),
                       ],
@@ -509,7 +508,7 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                                   ),
                                   SizedBox(height: 6),
                                   Text(
-                                    med.dosage,
+                                    "${med.dosageQuantity} ${med.dosageUnit}",
                                     style: TextStyle(
                                       color: Colors.grey[600],
                                       fontSize: 14,
@@ -705,46 +704,18 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     );
   }
 
-  // Refresh Button Widget
-  Widget _buildRefreshButton() {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: _loadMedications,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.9),
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.05),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Center(
-            child: Icon(
-              Icons.refresh_rounded,
-              color: Color(0xFF2E96B2),
-              size: 20,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   // Modern Report Button Widget
   Widget _buildModernReportButton() {
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: () {
-          _showSummaryReport(context);
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => MedicationReportPage(medications: _medications),
+            ),
+          );
         },
         borderRadius: BorderRadius.circular(14),
         child: Container(
@@ -769,234 +740,6 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  void _showSummaryReport(BuildContext context) {
-    final totalMeds = _medications.length;
-    final lowStockCount = _medications.where((m) => m.stock <= m.refillThreshold).length;
-    final criticalStockCount = _medications.where((m) => m.stock <= (m.refillThreshold * 0.5)).length;
-
-    // Calculate category distribution
-    final categoryCounts = <String, int>{};
-    for (final med in _medications) {
-      final category = med.category ?? "Other";
-      categoryCounts[category] = (categoryCounts[category] ?? 0) + 1;
-    }
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) {
-        return Container(
-          margin: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.1),
-                blurRadius: 20,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2E96B2).withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.analytics_rounded,
-                        color: Color(0xFF2E96B2),
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Text(
-                      "Medication Summary",
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF1A1A1A),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // Quick Stats
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildSummaryStat(
-                        value: totalMeds.toString(),
-                        label: "Total Medications",
-                        color: Color(0xFF2E96B2),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildSummaryStat(
-                        value: lowStockCount.toString(),
-                        label: "Low Stock",
-                        color: Color(0xFFF59E0B),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildSummaryStat(
-                        value: criticalStockCount.toString(),
-                        label: "Critical Stock",
-                        color: Color(0xFFFF6B6B),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildSummaryStat(
-                        value: "${_medications.fold(0, (sum, med) => sum + med.stock)}",
-                        label: "Total Stock",
-                        color: Color(0xFF4ECDC4),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // Category Distribution
-                const Text(
-                  "Category Distribution",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF1A1A1A),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ...categoryCounts.entries.map((entry) =>
-                    _buildCategoryRow(entry.key, entry.value, totalMeds)
-                ).toList(),
-
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(context),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2E96B2),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    child: const Text("Close Summary"),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildSummaryStat({
-    required String value,
-    required String label,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: color.withOpacity(0.2),
-          width: 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: color.withOpacity(0.7),
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCategoryRow(String category, int count, int total) {
-    final percentage = (count / total * 100).toStringAsFixed(1);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.grey[50],
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: getCategoryColor(category).withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(
-              getCategoryIcon(category),
-              size: 16,
-              color: getCategoryColor(category),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              category,
-              style: const TextStyle(
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF1A1A1A),
-              ),
-            ),
-          ),
-          Text(
-            "$count ($percentage%)",
-            style: TextStyle(
-              color: Colors.grey[600],
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
       ),
     );
   }

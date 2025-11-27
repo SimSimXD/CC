@@ -74,9 +74,26 @@ class _MedDosagePageState extends State<MedDosagePage> {
   }
 
   void saveToMedication() {
-    widget.medication.dosage =
-    "${quantityCtrl.text} $selectedUnit, $selectedFrequency, $selectedMealTiming, $selectedDuration";
+    widget.medication.dosageQuantity = int.tryParse(quantityCtrl.text) ?? 0;
+    widget.medication.dosageUnit = selectedUnit;          // e.g., tablet(s)
+    widget.medication.frequency = selectedFrequency;      // e.g., Twice a day
+    widget.medication.mealTiming = selectedMealTiming;    // e.g., After meal
+
+    // Store duration as a map: {type: "weeks", value: 2}
+    final durationParts = selectedDuration.split(' '); // e.g., "2 weeks"
+    if (durationParts.length == 2) {
+      widget.medication.duration = {
+        'value': int.tryParse(durationParts[0]) ?? 0,
+        'type': durationParts[1],  // weeks, months, etc.
+      };
+    } else {
+      widget.medication.duration = {
+        'value': 0,
+        'type': selectedDuration, // For "Ongoing" or "As prescribed"
+      };
+    }
   }
+
 
   @override
   Widget build(BuildContext context) {

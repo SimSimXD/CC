@@ -45,6 +45,11 @@ dependencies:
   speech_to_text: ^7.3.0
   material_design_icons_flutter: ^7.0.7296
   flutter_svg: ^2.2.3
+  intl: ^0.20.2
+  syncfusion_flutter_charts: ^31.1.19
+  excel: ^4.0.6
+  pdf: ^3.11.3
+  printing: ^5.14.2
 
 dev_dependencies:
   flutter_test:
