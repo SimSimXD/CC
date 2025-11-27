@@ -33,19 +33,22 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
             ? med.stock <= (med.refillThreshold * 0.5)
             : true;
         final categoryCondition = _selectedCategory == 'All' ||
-            med.category == _selectedCategory;
+            (med.categories?.contains(_selectedCategory) ?? false); // Updated this line
         return stockCondition && categoryCondition;
       }).toList();
     });
   }
 
   List<String> get _availableCategories {
-    final categories = widget.medications
-        .map((m) => m.category ?? 'Uncategorized')
-        .toSet()
-        .toList();
-    categories.insert(0, 'All');
-    return categories;
+    final categories = <String>{};
+    for (final med in widget.medications) {
+      if (med.categories != null) {
+        categories.addAll(med.categories!);
+      }
+    }
+    final categoryList = categories.toList();
+    categoryList.insert(0, 'All');
+    return categoryList;
   }
 
   @override
@@ -58,13 +61,18 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
         .where((m) => m.stock <= (m.refillThreshold * 0.5))
         .length;
     final goodStockCount = totalMeds - lowStockCount - criticalStockCount;
-    final totalStockValue = filteredMedications.fold(0, (sum, m) => sum + m.stock);
 
-    // Category distribution
+    // Category distribution - updated for multiple categories
     final categoryCounts = <String, int>{};
     for (final med in filteredMedications) {
-      final category = med.category ?? "Uncategorized";
-      categoryCounts[category] = (categoryCounts[category] ?? 0) + 1;
+      if (med.categories != null) {
+        for (final category in med.categories!) {
+          categoryCounts[category] = (categoryCounts[category] ?? 0) + 1;
+        }
+      } else {
+        final uncategorized = "Uncategorized";
+        categoryCounts[uncategorized] = (categoryCounts[uncategorized] ?? 0) + 1;
+      }
     }
 
     return Scaffold(
@@ -310,7 +318,6 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
     );
   }
 
-  // Keep all the existing methods below (they remain the same)
   Widget _buildFilterIndicator() {
     return Container(
       margin: EdgeInsets.only(bottom: 16),
@@ -415,7 +422,6 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
     );
   }
 
-  // Updated stats section - now in one row with 3 cards
   Widget _buildStatsSection(int totalMeds, int lowStockCount, int criticalStockCount) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -463,7 +469,6 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
     );
   }
 
-// Improved stat card with better sizing
   Widget _buildStatCard(String label, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -588,7 +593,6 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
     );
   }
 
-  // Updated export and PDF methods to remove total stock
   void _exportReport() {
     showModalBottomSheet(
       context: context,
@@ -702,8 +706,7 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
                     children: [
                       _buildPdfStatCard("Critical Stock", criticalStockCount.toString(), PdfColors.red),
                       pw.SizedBox(width: 10),
-                      // Removed Total Stock card
-                      pw.Expanded(child: pw.Container()), // Empty container to maintain layout
+                      pw.Expanded(child: pw.Container()),
                     ],
                   ),
                   pw.SizedBox(height: 20),
@@ -761,7 +764,7 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
                             ),
                             pw.Padding(
                               child: pw.Text(
-                                "Category",
+                                "Categories", // Updated header
                                 style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                               ),
                               padding: pw.EdgeInsets.all(8),
@@ -780,6 +783,7 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
                           final isCritical = med.stock <= (med.refillThreshold * 0.5);
                           final isLow = med.stock <= med.refillThreshold && !isCritical;
                           final status = isCritical ? "Critical" : isLow ? "Low" : "Good";
+                          final categoriesText = med.categories?.join(', ') ?? "Uncategorized"; // Updated this line
 
                           return pw.TableRow(
                             children: [
@@ -788,7 +792,7 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
                                 padding: pw.EdgeInsets.all(6),
                               ),
                               pw.Padding(
-                                child: pw.Text(med.dosageUnit, style: pw.TextStyle(fontSize: 10)),
+                                child: pw.Text("${med.dosageQuantity} ${med.dosageUnit}", style: pw.TextStyle(fontSize: 10)), // Fixed dosage display
                                 padding: pw.EdgeInsets.all(6),
                               ),
                               pw.Padding(
@@ -796,7 +800,7 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
                                 padding: pw.EdgeInsets.all(6),
                               ),
                               pw.Padding(
-                                child: pw.Text(med.category ?? "Uncategorized", style: pw.TextStyle(fontSize: 10)),
+                                child: pw.Text(categoriesText, style: pw.TextStyle(fontSize: 10)), // Updated this line
                                 padding: pw.EdgeInsets.all(6),
                               ),
                               pw.Padding(

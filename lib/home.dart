@@ -94,28 +94,6 @@ class _HomePageState extends State<HomePage> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              "Hello,",
-              style: TextStyle(
-                fontSize: 16,
-                color: Colors.grey[600],
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              userName,
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1A1A1A),
-              ),
-            ),
-          ],
-        ),
         Container(
           decoration: BoxDecoration(
             shape: BoxShape.circle,
@@ -138,9 +116,36 @@ class _HomePageState extends State<HomePage> {
             child: Icon(Icons.person, color: Colors.white, size: 28),
           ),
         ),
+        // Spacer
+        const SizedBox(width: 12),
+        // Greeting in the middle (flexible)
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                userName,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A1A1A),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Bell icon on the RIGHT
+        IconButton(
+          icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 35),
+          onPressed: () {
+            // TODO: Handle notifications tap
+          },
+        ),
       ],
     );
   }
+
 
   // ---------------- WELCOME CARD ----------------
   Widget _welcomeCard() {
@@ -177,16 +182,7 @@ class _HomePageState extends State<HomePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    "Stay on track with",
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Colors.white.withOpacity(0.9),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    "Your Medication",
+                    "Click here to view your medication",
                     style: TextStyle(
                       fontSize: 20,
                       color: Colors.white,
