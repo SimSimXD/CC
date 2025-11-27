@@ -191,7 +191,7 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
         ],
       ),
 
-      // FLOATING ACTION BUTTON for Summary
+      // FLOATING ACTION BUTTON for Summary with summary.png icon
       floatingActionButton: Container(
         width: 68,
         height: 68,
@@ -225,10 +225,12 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                 ),
               );
             },
-            child: Icon(
-              Icons.insights_rounded,
-              size: 32,
-              color: Colors.white,
+            child: Center(
+              child: Image.asset(
+                "assets/icons/summary.png", // Changed to summary.png
+                width: 32,
+                height: 32,
+              ),
             ),
           ),
         ),
@@ -236,6 +238,7 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
     );
   }
+
 
   Widget _buildStatCard({
     required IconData icon,
@@ -764,7 +767,7 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
   }
 }
 
-// Keep all your existing classes below - they remain exactly the same
+//Meal log
 class MealLog {
   DateTime date;
   String mealType;
