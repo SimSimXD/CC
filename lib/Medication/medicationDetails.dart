@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'editMedicationInfor.dart';
 import 'medicationModel.dart';
 
 class MedicationDetailPage extends StatefulWidget {
@@ -50,22 +51,6 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
       rethrow;
     }
   }
-
-  // Add method to record intake
-  Future<void> _recordIntake() async {
-    setState(() {
-      _medication.intakeHistory.add(DateTime.now());
-    });
-    await _updateMedicationInFirebase();
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text("Intake recorded for ${_medication.name}"),
-        backgroundColor: Colors.green,
-      ),
-    );
-  }
-
   // Add method to update stock
   Future<void> _updateStock(int newStock) async {
     setState(() {
@@ -148,7 +133,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                     children: [
                       // Medicine Name
                       Text(
-                        _medication.name, // ✅ Changed to _medication
+                        _medication.name,
                         style: const TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w700,
@@ -165,7 +150,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                           borderRadius: BorderRadius.circular(30),
                         ),
                         child: Text(
-                          _medication.category ?? "Other", // ✅ Added null check
+                          _medication.category ?? "Other",
                           style: const TextStyle(
                               color: Color(0xFF2E96B2), fontWeight: FontWeight.w600),
                         ),
@@ -178,7 +163,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                           Expanded(
                             child: _buildModernInfoCard(
                               "Dosage",
-                              _medication.dosage, // ✅ Changed to _medication
+                              "${_medication.dosageQuantity ?? 0} ${_medication.dosageUnit ?? 'units'}",
                               Icons.water_drop_outlined,
                               const Color(0xFF6366F1),
                             ),
@@ -187,7 +172,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                           Expanded(
                             child: _buildModernInfoCard(
                               "Stock",
-                              _medication.stock.toString(), // ✅ Changed to _medication
+                              _medication.stock.toString(),
                               Icons.inventory_2_outlined,
                               const Color(0xFF8B5CF6),
                             ),
@@ -199,89 +184,107 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                         children: [
                           Expanded(
                             child: _buildModernInfoCard(
+                              "Frequency",
+                              _medication.frequency ?? "Not set",
+                              Icons.access_time_rounded,
+                              const Color(0xFF10B981),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: _buildModernInfoCard(
                               "Refill At",
-                              _medication.refillThreshold.toString(), // ✅ Changed to _medication
+                              _medication.refillThreshold.toString(),
                               Icons.refresh_rounded,
                               const Color(0xFFEC4899),
                             ),
                           ),
-                          const SizedBox(width: 16),
-                          // Add Record Intake Button
-                          Expanded(
-                            child: _buildActionButton(
-                              icon: Icons.add_circle_outline_rounded,
-                              title: "Record Intake",
-                              subtitle: "Log medication taken",
-                              color: const Color(0xFF10B981),
-                              onTap: _recordIntake,
-                            ),
-                          ),
                         ],
                       ),
-                      const SizedBox(height: 40),
+                      const SizedBox(height: 16),
 
-                      // Action Buttons Section
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.04),
-                              blurRadius: 20,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      // Meal Timing Card
+                      if (_medication.mealTiming != null && _medication.mealTiming!.isNotEmpty)
+                        Row(
                           children: [
-                            const Text(
-                              "Medication Actions",
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF1A1A1A),
+                            Expanded(
+                              child: _buildModernInfoCard(
+                                "Meal Timing",
+                                _medication.mealTiming!,
+                                Icons.restaurant_rounded,
+                                const Color(0xFF8B5CF6),
                               ),
                             ),
-                            const SizedBox(height: 16),
+                          ],
+                        ),
 
-                            // Action Buttons Row
-                            Row(
-                              children: [
-                                // Edit Button
-                                Expanded(
-                                  child: _buildActionButton(
-                                    icon: Icons.edit_note_rounded,
-                                    title: "Edit",
-                                    subtitle: "Modify details",
-                                    color: const Color(0xFF2E96B2),
-                                    onTap: () {
-                                      _showEditOptions(context);
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
+                      const SizedBox(height: 16),
 
-                                // Update Stock Button
-                                Expanded(
-                                  child: _buildActionButton(
-                                    icon: Icons.inventory_2_outlined,
-                                    title: "Update Stock",
-                                    subtitle: "Adjust inventory",
-                                    color: const Color(0xFFF59E0B),
-                                    onTap: () {
-                                      _showUpdateStockDialog(context);
-                                    },
-                                  ),
-                                ),
-                              ],
+                      // Duration Card
+                      if (_medication.duration != null && _medication.duration!.isNotEmpty)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildModernInfoCard(
+                                "Duration",
+                                _formatDuration(_medication.duration!),
+                                Icons.calendar_today_rounded,
+                                const Color(0xFFF59E0B),
+                              ),
                             ),
                           ],
                         ),
-                      ),
+
+                      // Description Section
+                      if (_medication.description != null && _medication.description!.isNotEmpty) ...[
+                        const SizedBox(height: 24),
+                        Row(
+                          children: [
+                            Container(
+                              width: 4,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF2E96B2),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            const Text(
+                              "Description",
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF1A1A1A),
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.04),
+                                blurRadius: 20,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            _medication.description!,
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.grey[700],
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                      ],
 
                       const SizedBox(height: 40),
 
@@ -312,19 +315,36 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                       const SizedBox(height: 20),
 
                       // Intake History List
-                      _medication.intakeHistory.isEmpty // ✅ Changed to _medication
+                      _medication.intakeHistory.isEmpty
                           ? _buildEmptyState()
                           : Column(
-                        children: _medication.intakeHistory // ✅ Changed to _medication
+                        children: _medication.intakeHistory
                             .asMap()
                             .entries
                             .map((entry) => _buildModernTimelineItem(
                           entry.value,
-                          entry.key == _medication.intakeHistory.length - 1, // ✅ Changed to _medication
+                          entry.key == _medication.intakeHistory.length - 1,
                         ))
                             .toList(),
                       ),
-
+                      const SizedBox(height: 40),
+                      Center(
+                        child: ElevatedButton(
+                          onPressed: () => _showSuspendDialog(context),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFF59E0B),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: const Text(
+                            "Suspend",
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
                       const SizedBox(height: 100),
                     ],
                   ),
@@ -366,6 +386,20 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
         ),
       ),
     );
+  }
+
+  // Helper method to format duration
+  String _formatDuration(Map<String, dynamic> duration) {
+    if (duration['type'] == 'days') {
+      return '${duration['value']} days';
+    } else if (duration['type'] == 'weeks') {
+      return '${duration['value']} weeks';
+    } else if (duration['type'] == 'months') {
+      return '${duration['value']} months';
+    } else if (duration['type'] == 'ongoing') {
+      return 'Ongoing';
+    }
+    return 'Not set';
   }
 
   // Add the update stock dialog method
@@ -521,7 +555,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 20,
                   fontWeight: FontWeight.w600,
                   color: color,
                 ),
@@ -579,8 +613,35 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                   title: "Edit Details",
                   subtitle: "Name, dosage, category",
                   onTap: () {
-                    Navigator.pop(context);
-                    // Navigate to edit details page
+                    Navigator.pop(context); // Close the bottom sheet first
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => EditMedicationPage(
+                          medication: _medication, // Use _medication
+                          onSave: (updatedMedication) async {
+                            // Update local state
+                            setState(() {
+                              _medication = updatedMedication;
+                            });
+
+                            // Update in Firebase
+                            await _updateMedicationInFirebase();
+
+                            // Notify parent widget
+                            widget.onMedicationUpdated();
+
+                            // Show success message
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text("${updatedMedication.name} updated successfully"),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    );
                   },
                 ),
                 _buildEditOption(
@@ -741,7 +802,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                       Navigator.pop(context);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('${_medication.name} suspended'), // ✅ Fixed: Changed widget.med to _medication
+                          content: Text('${_medication.name} suspended'),
                           backgroundColor: const Color(0xFFF59E0B),
                           behavior: SnackBarBehavior.floating,
                           shape: RoundedRectangleBorder(

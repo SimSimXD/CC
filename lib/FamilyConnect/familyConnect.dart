@@ -121,7 +121,6 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                 ),
               ),
 
-              // Action Items - ADD DEBUG PRINT HERE
               _buildSlideDrawerItem(
                 title: "Add Medicine",
                 onTap: () {

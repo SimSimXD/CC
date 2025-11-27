@@ -5,7 +5,6 @@ import '../medicationModel.dart';
 
 class MedRefillPage extends StatefulWidget {
   final Medication medication;
-
   const MedRefillPage({super.key, required this.medication});
 
   @override
@@ -28,10 +27,10 @@ class _MedRefillPageState extends State<MedRefillPage> {
   }
 
   void saveRefillData() {
-    // Save remaining dose and alert threshold to medication object
-    widget.medication.remainingDose = remainingCtrl.text;
-    widget.medication.refillAlertThreshold = alertCtrl.text;
+    widget.medication.stock = int.tryParse(remainingCtrl.text) ?? 0;
+    widget.medication.refillThreshold = int.tryParse(alertCtrl.text) ?? 0;
   }
+
 
   @override
   Widget build(BuildContext context) {
