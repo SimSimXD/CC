@@ -209,7 +209,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                                 duration: {'value': 0, 'type': 'Ongoing'}, // default duration
                                 stock: 0, // default
                                 refillThreshold: 0, // default
-                                category: '', // optional or default
+                                categories: [], // optional or default
                                 intakeHistory: [],
                                 description: '',
                                 icon: null,

@@ -10,7 +10,7 @@ class Medication {
   Map<String, dynamic> duration;
   int stock;
   int refillThreshold;
-  String category;
+  List<String> categories;
   List<DateTime> intakeHistory;
   String? description;
   int? icon;
@@ -28,7 +28,7 @@ class Medication {
     required this.duration,
     required this.stock,
     required this.refillThreshold,
-    required this.category,
+    required this.categories,
     required this.intakeHistory,
     this.description,
     this.icon,
@@ -48,7 +48,7 @@ class Medication {
       'duration': duration,
       'stock': stock,
       'refillThreshold': refillThreshold,
-      'category': category,
+      'categories': categories,
       'intakeHistory': intakeHistory.map((e) => Timestamp.fromDate(e)).toList(),
       'description': description,
       'icon': icon,
@@ -69,7 +69,7 @@ class Medication {
       duration: Map<String, dynamic>.from(map['duration'] ?? {'value': 0, 'type': 'Ongoing'}),
       stock: map['stock'] ?? 0,
       refillThreshold: map['refillThreshold'] ?? 0,
-      category: map['category'] ?? '',
+      categories: List<String>.from(map['categories'] ?? []),
       intakeHistory: (map['intakeHistory'] as List<dynamic>? ?? [])
           .map((ts) => ts is Timestamp ? ts.toDate() : DateTime.parse(ts))
           .toList(),

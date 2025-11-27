@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import '../medicationModel.dart';
 import 'addDosage.dart';
-import 'addForm.dart';
-import 'addName.dart';
 
 class MedCategoryPage extends StatefulWidget {
   final Medication medication;
@@ -13,13 +11,15 @@ class MedCategoryPage extends StatefulWidget {
   State<MedCategoryPage> createState() => _MedCategoryPageState();
 }
 
-
 class _MedCategoryPageState extends State<MedCategoryPage> {
   final TextEditingController searchCtrl = TextEditingController();
 
   // Original list of categories
   List<String> categories = ['Supplement', 'Morning', 'Allergy', 'Diabetes'];
   List<String> filteredCategories = [];
+
+  // Track selected categories
+  List<String> selectedCategories = [];
 
   @override
   void initState() {
@@ -37,33 +37,41 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
     });
   }
 
-  // Add new category and go to next page
+  // Add new category
   void _addNewCategory(String newCategory) {
     if (newCategory.isNotEmpty && !categories.contains(newCategory)) {
       setState(() {
         categories.add(newCategory);
         filteredCategories = List.from(categories);
-        searchCtrl.text = newCategory;
-        widget.medication.category = newCategory;
+        searchCtrl.text = '';
+        selectedCategories.add(newCategory); // select it automatically
       });
     }
+  }
+
+  // Toggle category selection
+  void _toggleCategory(String category) {
+    setState(() {
+      if (selectedCategories.contains(category)) {
+        selectedCategories.remove(category);
+      } else {
+        selectedCategories.add(category);
+      }
+    });
+  }
+
+  // Navigate to next page
+  void _goNext() {
+    widget.medication.categories = selectedCategories; // assign all selected
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => MedDosagePage(medication: widget.medication)),
+      MaterialPageRoute(
+        builder: (context) => MedDosagePage(medication: widget.medication),
+      ),
     );
   }
 
-  // Navigate to next page for existing category
-  void _selectCategory(String category) {
-    searchCtrl.text = category;
-    widget.medication.category = category;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => MedDosagePage(medication: widget.medication)),
-    );
-  }
-
-  // Build the category list or "Add 'xxx'" item
+  // Build the category list
   Widget buildList() {
     final query = searchCtrl.text.trim();
 
@@ -82,13 +90,18 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
       itemCount: filteredCategories.length,
       itemBuilder: (context, index) {
         final title = filteredCategories[index];
+        final isSelected = selectedCategories.contains(title);
+
         return InkWell(
-          onTap: () => _selectCategory(title), // navigate on tap
+          onTap: () => _toggleCategory(title), // toggle selection
           child: Column(
             children: [
               ListTile(
                 leading: const Icon(Icons.medical_services_outlined),
                 title: Text(title),
+                trailing: isSelected
+                    ? const Icon(Icons.check_circle, color: Colors.green)
+                    : null,
               ),
               Divider(
                 color: Colors.grey.shade300,
@@ -119,7 +132,8 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
               children: [
                 // Header
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                  padding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -190,7 +204,8 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 8),
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(12),
@@ -211,7 +226,8 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
                                     child: TextField(
                                       controller: searchCtrl,
                                       decoration: const InputDecoration(
-                                        hintText: "Search or Add Medication Category",
+                                        hintText:
+                                        "Search or Add Medication Category",
                                         border: InputBorder.none,
                                       ),
                                     ),
@@ -224,6 +240,29 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
 
                           // Category list
                           Expanded(child: buildList()),
+
+                          // Next button
+                          Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: ElevatedButton(
+                              onPressed:
+                              selectedCategories.isNotEmpty ? _goNext : null,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF2E96B2),
+                                minimumSize: const Size.fromHeight(50),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text(
+                                'Next',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          )
                         ],
                       ),
                     ),
