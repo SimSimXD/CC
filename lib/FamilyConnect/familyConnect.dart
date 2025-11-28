@@ -5,10 +5,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 // Import your other pages (replace with your actual page names)
+import '../AccountManagement/StartPage.dart';
 import '../AccountManagement/login.dart';
 import '../home.dart';
 import '../NutritionTrackingAndMealLogging.dart';
 import '../FamilyConnect/AddDependent.dart';
+import '../AccountManagement/profile.dart';
 
 class FamilyConnectScreen extends StatefulWidget {
   const FamilyConnectScreen({super.key});
@@ -36,31 +38,30 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
   void _fetchUserName() async {
     try {
       User? user = FirebaseAuth.instance.currentUser;
+
       if (user != null) {
-        print('✅ User is logged in: ${user.email}');
-        QuerySnapshot userQuery = await FirebaseFirestore.instance
-            .collection('user')
+        print('Logged in as: ${user.email}');
+
+        DocumentSnapshot userDoc = await FirebaseFirestore.instance
+            .collection('users')
             .doc(user.uid)
-            .collection(user.uid)
             .get();
 
-        if (userQuery.docs.isNotEmpty) {
-          DocumentSnapshot userDoc = userQuery.docs.first;
-          Map<String, dynamic> userData = userDoc.data() as Map<String, dynamic>;
+        if (userDoc.exists) {
+          Map<String, dynamic> data = userDoc.data() as Map<String, dynamic>;
+
           setState(() {
-            userName = userData['UserName'] ?? user.email ?? "User";
+            userName = data['UserName'] ?? user.email ?? "User";
           });
         } else {
-          print('⚠️ User document not found, using email as name');
+          print('User document not found');
           setState(() {
             userName = user.email ?? "User";
           });
         }
       } else {
-        print('❌ No user logged in, using default name');
-        setState(() {
-          userName = "User";
-        });
+        print('No user logged in');
+        setState(() => userName = "User");
         WidgetsBinding.instance.addPostFrameCallback((_) {
           Navigator.pushReplacement(
             context,
@@ -69,10 +70,8 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
         });
       }
     } catch (e) {
-      print("❌ Error fetching username: $e");
-      setState(() {
-        userName = "User";
-      });
+      print("Error fetching username: $e");
+      setState(() => userName = "User");
     }
   }
 
@@ -80,133 +79,6 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     setState(() {
       _showSlideDrawer = !_showSlideDrawer;
     });
-  }
-
-  // Build the slide-down drawer
-  Widget _buildSlideDownDrawer() {
-    return Positioned(
-      top: _showSlideDrawer ? 40 : -500, // CHANGED from 0 to 40 to match content padding
-      left: 0,
-      right: 0,
-      child: Material(
-        elevation: 8,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: const Color(0xFF2E96B2),
-            borderRadius: const BorderRadius.only(
-              bottomLeft: Radius.circular(16),
-              bottomRight: Radius.circular(16),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black26,
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              // Drawer Header
-              Padding(
-                padding: const EdgeInsets.only(bottom: 20),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 20),
-                      child: Text(
-                        "What would you like to add?",
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      padding: const EdgeInsets.only(top: 20),
-                      icon: const Icon(Icons.close, color: Colors.white, size: 28),
-                      onPressed: _toggleSlideDrawer,
-                    ),
-                  ],
-                ),
-              ),
-
-              // Action Items
-              _buildSlideDrawerItem(
-                title: "Add Medicine",
-                onTap: () {
-                  print('Add Medicine tapped');
-                  _toggleSlideDrawer();
-                },
-              ),
-              _buildSlideDrawerItem(
-                title: "Add Nutrition Entry",
-                onTap: () {
-                  print('Add Nutrition Entry tapped');
-                  _toggleSlideDrawer();
-                },
-              ),
-              _buildSlideDrawerItem(
-                title: "Invite Care Member",
-                onTap: () {
-                  print('Invite Care Member tapped');
-                  _toggleSlideDrawer();
-                },
-              ),
-              _buildSlideDrawerItem(
-                title: "Add Dependent",
-                onTap: () {
-                  _toggleSlideDrawer();   // instantly hides
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const AddDependent()),
-                  );
-                },
-              ),
-              _buildSlideDrawerItem(
-                title: "Add Reminder",
-                onTap: () {
-                  print('Add Reminder tapped');
-                  _toggleSlideDrawer();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-
-  Widget _buildSlideDrawerItem({
-    required String title,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      width: double.infinity,
-      child: TextButton(
-        onPressed: onTap,
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 0),
-          alignment: Alignment.centerLeft,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.only(left: 10),
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-              color: Colors.white,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   @override
@@ -219,7 +91,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
         children: [
           // Main content with proper top padding
           GestureDetector(
-            behavior: HitTestBehavior.translucent,   // ← FIX
+            behavior: HitTestBehavior.translucent,
             onTap: () {
               if (_showSlideDrawer) {
                 _toggleSlideDrawer();
@@ -252,173 +124,155 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
           // Overlay to close drawer when tapping outside
           if (_showSlideDrawer)
             Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,   // ← FIX
-                onTap: _toggleSlideDrawer,
-                child: Container(color: Colors.transparent),
-              )
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _toggleSlideDrawer,
+                  child: Container(color: Colors.transparent),
+                )
             ),
-
-          // Slide-down Drawer
-          _buildSlideDownDrawer(),
         ],
       ),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: _buildBottomNavigationBar(),
-      ),
     );
   }
 
-  // Rest of your methods remain exactly the same...
-  // Navigation methods
-  void _navigateToHomePage(BuildContext context) {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => HomePage()),
-    );
-  }
-
-  void _navigateToNutritionPage(BuildContext context) {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => NutritionMealPage()),
-    );
-  }
-
-  void _navigateToFamilyConnect(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('You are already on Family Connect')),
-    );
-  }
-
-  // Build the drawer/sidebar content
+  // Build the redesigned drawer/sidebar content
   Widget _buildDrawer() {
     return Drawer(
       backgroundColor: Colors.white,
       child: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // User Info Section
+            // Centered User Info Section
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(30),
               decoration: BoxDecoration(
                 color: const Color(0xFF2E96B2),
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(20),
+                  bottomRight: Radius.circular(20),
+                ),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
-                    radius: 30,
-                    backgroundColor: Colors.white,
-                    child: SvgPicture.asset(
-                      'assets/icons/user.svg',
-                      width: 36,
-                      height: 37,
-                      color: const Color(0xFF2E96B2),
+                  // User Icon - Now tappable for profile
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.pop(context);
+                      // Navigate to profile page
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage()));
+                    },
+                    child: Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.2),
+                            blurRadius: 8,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: SvgPicture.asset(
+                          'assets/icons/user.svg',
+                          width: 40,
+                          height: 41,
+                          color: const Color(0xFF2E96B2),
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 15),
+                  const SizedBox(height: 20),
+
+                  // User Name
                   Text(
                     userName,
                     style: const TextStyle(
-                      fontSize: 20,
+                      fontSize: 24,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
+                    textAlign: TextAlign.center,
                   ),
-                  Text(
-                    'Primary User',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.white.withOpacity(0.8),
+                  const SizedBox(height: 8),
+
+                  // Primary User Badge
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Primary User',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.white.withOpacity(0.9),
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
 
-            // My Profile Section
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 15),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                    child: Text(
-                      "My Profile",
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Dependents Section
+                    _buildDrawerSection(
+                      title: "Dependents",
+                      icon: Icons.family_restroom,
+                      items: const ["Mother", "Father", "Grandfather"],
+                    ),
+
+                    // Care Team Section
+                    _buildDrawerSection(
+                      title: "Care Team",
+                      icon: Icons.medical_services,
+                      items: const ["Lau", "Dr. Smith", "Nurse Jane"],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Red Logout Button
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              child: ElevatedButton(
+                onPressed: () => _logout(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 2,
+                  shadowColor: Colors.red.withOpacity(0.3),
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.logout, size: 20),
+                    SizedBox(width: 8),
+                    Text(
+                      'Logout',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        color: Colors.black,
                       ),
                     ),
-                  ),
-                  ListTile(
-                    dense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                    leading: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2E96B2),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    title: Text(
-                      userName,
-                      style: const TextStyle(fontSize: 14),
-                    ),
-                    onTap: () {
-                      Navigator.pop(context);
-                    },
-                  ),
-                  const Divider(height: 20),
-                ],
-              ),
-            ),
-
-            // Dependents Section
-            _buildDrawerSection(
-              title: "Dependent",
-              items: const ["Mother", "Father", "Grandfather"],
-              icon: Icons.family_restroom,
-            ),
-
-            // Care Team Section
-            _buildDrawerSection(
-              title: "Care Team",
-              items: const ["Lau"],
-              icon: Icons.medical_services,
-            ),
-
-            const Spacer(),
-
-            // Logout Button
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.red),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: ListTile(
-                  leading: const Icon(Icons.logout, color: Colors.red, size: 24),
-                  title: const Text(
-                    'Logout',
-                    style: TextStyle(
-                      color: Colors.red,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
-                    ),
-                  ),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _logout(context);
-                  },
+                  ],
                 ),
               ),
             ),
@@ -430,24 +284,29 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
 
   Widget _buildDrawerSection({
     required String title,
-    required List<String> items,
     required IconData icon,
+    required List<String> items,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 15),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Section Header
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
             child: Row(
               children: [
-                Icon(icon, color: const Color(0xFF2E96B2), size: 20),
-                const SizedBox(width: 8),
+                Icon(
+                  icon,
+                  color: const Color(0xFF2E96B2),
+                  size: 22,
+                ),
+                const SizedBox(width: 12),
                 Text(
                   title,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 18,
                     fontWeight: FontWeight.w600,
                     color: Colors.black,
                   ),
@@ -455,27 +314,53 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               ],
             ),
           ),
-          ...items.map((item) => ListTile(
-            dense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-            leading: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: const Color(0xFF2E96B2),
-                shape: BoxShape.circle,
+
+          // Section Items with White Cards and Box Shadow
+          ...items.map((item) => Container(
+            margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              leading: Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF2E96B2),
+                  shape: BoxShape.circle,
+                ),
               ),
+              title: Text(
+                item,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              trailing: const Icon(
+                Icons.chevron_right,
+                color: Colors.grey,
+                size: 20,
+              ),
+              onTap: () {
+                print('Tapped on: $item');
+                Navigator.pop(context);
+                // Add navigation logic here for each dependent/care team member
+              },
             ),
-            title: Text(
-              item,
-              style: const TextStyle(fontSize: 14),
-            ),
-            onTap: () {
-              print('Tapped on: $item');
-              Navigator.pop(context);
-            },
           )).toList(),
-          const Divider(height: 20),
+
+          const SizedBox(height: 8),
         ],
       ),
     );
@@ -499,10 +384,13 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                 FirebaseAuth.instance.signOut();
                 Navigator.pushReplacement(
                   context,
-                  MaterialPageRoute(builder: (context) => LoginPage()),
+                  MaterialPageRoute(builder: (context) => StartPage()),
                 );
               },
-              child: const Text('Logout', style: TextStyle(color: Colors.red)),
+              child: const Text(
+                'Logout',
+                style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         );
@@ -510,7 +398,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     );
   }
 
-  // Separate the menu options content from the Expanded widget
+  // Rest of your existing methods remain the same...
   Widget _buildMenuOptionsContent() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -599,17 +487,6 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               color: primaryColor,
             ),
             onPressed: () {},
-          ),
-
-          // Add Icon - Now opens the slide-down drawer
-          IconButton(
-            icon: SvgPicture.asset(
-              'assets/icons/Plus.svg',
-              width: 40,
-              height: 40,
-              color: primaryColor,
-            ),
-            onPressed: _toggleSlideDrawer,
           ),
         ],
       ),
@@ -714,116 +591,6 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildBottomNavigationBar() {
-    return Container(
-      height: 120,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          // Home (Outline) - Custom size
-          _buildBottomNavItem(
-            iconPath: 'assets/icons/homeOutline.svg',
-            label: "Home",
-            iconWidth: 37,
-            iconHeight: 37,
-            onTap: () => _navigateToHomePage(context),
-          ),
-
-          // Nutrition (Outline) - Different size
-          _buildBottomNavItem(
-            iconPath: 'assets/icons/nutritionOutline.svg',
-            label: "Nutrition",
-            iconWidth: 34,
-            iconHeight: 34,
-            onTap: () => _navigateToNutritionPage(context),
-          ),
-
-          // Family Connect with manual line break
-          _buildFamilyConnectItem(
-            onTap: () => _navigateToFamilyConnect(context),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBottomNavItem({
-    required String iconPath,
-    required String label,
-    required VoidCallback onTap,
-    double iconWidth = 37,
-    double iconHeight = 37,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          SvgPicture.asset(
-            iconPath,
-            width: iconWidth,
-            height: iconHeight,
-            color: const Color(0xFF2E96B2),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xFF2E96B2),
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFamilyConnectItem({
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          SvgPicture.asset(
-            'assets/icons/familyconnect.svg',
-            width: 44,
-            height: 44,
-            color: const Color(0xFF2E96B2),
-          ),
-          const SizedBox(height: 2),
-          const Column(
-            children: [
-              Text(
-                "Family",
-                style: TextStyle(
-                  color: Color(0xFF2E96B2),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                "Connect",
-                style: TextStyle(
-                  color: Color(0xFF2E96B2),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-        ],
       ),
     );
   }

@@ -1,16 +1,19 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'AccountManagement/StartPage.dart';
+import 'firebase_options.dart'; // <-- IMPORTANT
 import 'AccountManagement/login.dart';
 import 'home.dart';
 import 'database/food_database.dart';
-import 'AccountManagement/login.dart'; // Import your login page
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform, // <-- REQUIRED
+    );
     print('✅ Firebase initialized successfully');
   } catch (e) {
     print('❌ Firebase initialization failed: $e');
@@ -34,11 +37,14 @@ class MyApp extends StatelessWidget {
       home: StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snapshot) {
-          // If user is logged in, go to HomePage, otherwise go to LoginPage
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
           if (snapshot.hasData) {
-            return HomePage();
+            return HomePage(); // User logged in
           } else {
-            return LoginPage();
+            return StartPage(); // User not logged in
           }
         },
       ),

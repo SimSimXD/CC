@@ -15,6 +15,7 @@ class _AddDependentState extends State<AddDependent> {
   final TextEditingController _lastNameController = TextEditingController();
   String? _selectedGender;
   DateTime? _selectedDate;
+  String? _selectedRelationship;
   String? _currentUserId;
   String? _currentUserEmail;
   bool _isLoading = false;
@@ -64,15 +65,22 @@ class _AddDependentState extends State<AddDependent> {
       _showError('Please select birth date');
       return;
     }
+    if (_selectedRelationship == null) {
+      _showError('Please select relationship');
+      return;
+    }
 
     setState(() => _isLoading = true);
 
     try {
+      // Combine first and last name for DependentName
+      String dependentName = '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}';
+
       final Map<String, dynamic> dependentData = {
-        'firstName': _firstNameController.text.trim(),
-        'lastName': _lastNameController.text.trim(),
-        'gender': _selectedGender,
-        'birthDate': _selectedDate!.toIso8601String(),
+        'DependentName': dependentName,  // Changed to DependentName
+        'Gender': _selectedGender,        // Changed to Gender
+        'DateOfBirth': _selectedDate!.toIso8601String(),  // Changed to DateOfBirth
+        'Relationship': _selectedRelationship,  // Added Relationship
         'createdAt': FieldValue.serverTimestamp(),
         'createdBy': _currentUserId,
       };
@@ -131,6 +139,81 @@ class _AddDependentState extends State<AddDependent> {
                 title: const Text('Other'),
                 onTap: () {
                   setState(() => _selectedGender = 'Other');
+                  Navigator.pop(ctx);
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showRelationshipBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              const Text('Select Relationship', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              ListTile(
+                title: const Text('Mother'),
+                onTap: () {
+                  setState(() => _selectedRelationship = 'Mother');
+                  Navigator.pop(ctx);
+                },
+              ),
+              ListTile(
+                title: const Text('Father'),
+                onTap: () {
+                  setState(() => _selectedRelationship = 'Father');
+                  Navigator.pop(ctx);
+                },
+              ),
+              ListTile(
+                title: const Text('Grandfather'),
+                onTap: () {
+                  setState(() => _selectedRelationship = 'Grandfather');
+                  Navigator.pop(ctx);
+                },
+              ),
+              ListTile(
+                title: const Text('Grandmother'),
+                onTap: () {
+                  setState(() => _selectedRelationship = 'Grandmother');
+                  Navigator.pop(ctx);
+                },
+              ),
+              ListTile(
+                title: const Text('Son'),
+                onTap: () {
+                  setState(() => _selectedRelationship = 'Son');
+                  Navigator.pop(ctx);
+                },
+              ),
+              ListTile(
+                title: const Text('Daughter'),
+                onTap: () {
+                  setState(() => _selectedRelationship = 'Daughter');
+                  Navigator.pop(ctx);
+                },
+              ),
+              ListTile(
+                title: const Text('Spouse'),
+                onTap: () {
+                  setState(() => _selectedRelationship = 'Spouse');
+                  Navigator.pop(ctx);
+                },
+              ),
+              ListTile(
+                title: const Text('Other'),
+                onTap: () {
+                  setState(() => _selectedRelationship = 'Other');
                   Navigator.pop(ctx);
                 },
               ),
@@ -283,6 +366,16 @@ class _AddDependentState extends State<AddDependent> {
                           ? '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}'
                           : null,
                       onTap: _selectDate,
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Relationship
+                    _buildSelectionField(
+                      iconData: Icons.people,
+                      hint: 'Relationship',
+                      value: _selectedRelationship,
+                      onTap: _showRelationshipBottomSheet,
                     ),
 
                     const SizedBox(height: 36),
