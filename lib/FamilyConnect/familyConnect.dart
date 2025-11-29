@@ -1,4 +1,4 @@
-import 'package:care_companion/FamilyConnect/ManageDependent.dart';
+import 'package:care_companion/FamilyConnect/ManageElderly.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -85,53 +85,96 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: Colors.white,
+      backgroundColor: Color(0xFFF8FAFB), // Same background color as HomePage
       drawer: _buildDrawer(),
-      body: Stack(
-        children: [
-          // Main content with proper top padding
-          GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: () {
-              if (_showSlideDrawer) {
-                _toggleSlideDrawer();
-              }
-            },
-            child: Container(
-              padding: const EdgeInsets.only(top: 40), // Added top padding of 40
-              child: Column(
-                children: [
-                  // Header with User Info
-                  _buildHeader(),
-                  const SizedBox(height: 20),
+      body: _familyConnectContent(),
+    );
+  }
 
-                  // SOS Section
-                  _buildSOSSection(),
-                  const SizedBox(height: 40),
+  // ---------------- FAMILY CONNECT CONTENT ----------------
+  Widget _familyConnectContent() {
+    return SafeArea(
+      child: SingleChildScrollView(
+        physics: BouncingScrollPhysics(),
+        child: Padding(
+          padding: const EdgeInsets.all(20), // Same padding as HomePage
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _modernHeader(),
+              const SizedBox(height: 24),
+              _buildSOSSection(),
+              const SizedBox(height: 40),
+              _buildMenuOptionsContent(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-                  // Menu Options
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _buildMenuOptionsContent(),
-                    ),
-                  ),
-                ],
+  // ---------------- MODERN HEADER (Same as HomePage) ----------------
+  Widget _modernHeader() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        // User Icon - Opens drawer
+        GestureDetector(
+          onTap: () {
+            _scaffoldKey.currentState?.openDrawer();
+          },
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [Color(0xFF2E96B2), Color(0xFF3AA8C6)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0xFF2E96B2).withOpacity(0.3),
+                  blurRadius: 8,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: CircleAvatar(
+              radius: 24,
+              backgroundColor: Colors.transparent,
+              child: Icon(Icons.person, color: Colors.white, size: 28),
             ),
           ),
+        ),
 
-          // Overlay to close drawer when tapping outside
-          if (_showSlideDrawer)
-            Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: _toggleSlideDrawer,
-                  child: Container(color: Colors.transparent),
-                )
-            ),
-        ],
-      ),
+        // Spacer
+        const SizedBox(width: 12),
+
+        // User Name in the middle (flexible)
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                userName,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A1A1A),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Bell icon on the RIGHT
+        IconButton(
+          icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 35),
+          onPressed: () {
+            // TODO: Handle notifications tap
+          },
+        ),
+      ],
     );
   }
 
@@ -401,18 +444,18 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
   // Rest of your existing methods remain the same...
   Widget _buildMenuOptionsContent() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 0), // Remove horizontal padding since parent already has it
       child: Column(
         children: [
           _buildMenuOption(
-            iconPath: 'assets/icons/ManageDependent.svg',
-            title: "Manage Dependent",
+            iconPath: 'assets/icons/ManageElderly.svg',
+            title: "Manage Elderly",
             iconWidth: 51,
             iconHeight: 51,
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const ManageDependent()),
+                MaterialPageRoute(builder: (context) => const ManageElderly()),
               );
             },
           ),
@@ -429,110 +472,50 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     );
   }
 
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      child: Row(
-        children: [
-          // User Icon - Now opens the drawer using the GlobalKey
-          GestureDetector(
-            onTap: () {
-              _scaffoldKey.currentState?.openDrawer();
-            },
-            child: Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.grey.withOpacity(1),
-                    blurRadius: 3,
-                    spreadRadius: 0,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-              ),
-              child: Center(
-                child: SvgPicture.asset(
-                  'assets/icons/user.svg',
-                  width: 36,
-                  height: 37,
-                  color: primaryColor,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-
-          // User Name
-          Expanded(
-            child: Text(
-              userName,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
-          ),
-
-          // Bell Icon
-          IconButton(
-            icon: SvgPicture.asset(
-              'assets/icons/Bell.svg',
-              width: 35,
-              height: 35,
-              color: primaryColor,
-            ),
-            onPressed: () {},
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildSOSSection() {
     return Column(
       children: [
-        // SOS Circle Button
-        GestureDetector(
-          onTap: () {
-            // SOS functionality
-          },
-          child: Container(
-            width: 233,
-            height: 233,
-            decoration: BoxDecoration(
-              color: sosColor,
-              shape: BoxShape.circle,
-            ),
-            child: const Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'SOS',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 64,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 20,
+        // SOS Circle Button - Centered
+        Center(
+          child: GestureDetector(
+            onTap: () {
+              // SOS functionality
+            },
+            child: Container(
+              width: 233,
+              height: 233,
+              decoration: BoxDecoration(
+                color: sosColor,
+                shape: BoxShape.circle,
+              ),
+              child: const Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'SOS',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 64,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 20,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
         const SizedBox(height: 20),
 
-        // ACTIVATE SOS ALERT Text
-        const Text(
-          'ACTIVATE SOS ALERT',
-          style: TextStyle(
-            color: Colors.black,
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
+        // ACTIVATE SOS ALERT Text - Centered
+        const Center(
+          child: Text(
+            'ACTIVATE SOS ALERT',
+            style: TextStyle(
+              color: Colors.black,
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
       ],
