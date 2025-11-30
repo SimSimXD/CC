@@ -14,6 +14,12 @@ class _ProfilePageState extends State<ProfilePage> {
   Map<String, dynamic> userData = {};
   bool isLoading = true;
 
+  bool isEditing = false;
+
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _ageController = TextEditingController();
+  final TextEditingController _contactController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -41,6 +47,67 @@ class _ProfilePageState extends State<ProfilePage> {
         });
       }
     }
+    _nameController.text = userData['UserName'] ?? '';
+    _ageController.text = userData['UserAge'] ?? '';
+    _contactController.text = userData['UserContact'] ?? '';
+  }
+
+  Future<void> _saveProfile() async {
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(user!.uid).update({
+        'UserName': _nameController.text.trim(),
+        'UserAge': _ageController.text.trim(),
+        'UserContact': _contactController.text.trim(),
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Profile updated successfully")),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error updating profile: $e")),
+      );
+    }
+  }
+
+  Widget _buildProfileItem({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: const Color(0xFF2E96B2), size: 28),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(height: 1, color: Colors.grey.withOpacity(0.3)),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -112,10 +179,11 @@ class _ProfilePageState extends State<ProfilePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Name Field
-                    _buildProfileItem(
+                    _buildEditableItem(
                       icon: Icons.person_outline,
-                      label: 'Name',
-                      value: userData['UserName'] ?? 'Not set',
+                      label: "Name",
+                      controller: _nameController,
+                      enabled: isEditing,
                     ),
 
                     const SizedBox(height: 20),
@@ -130,19 +198,21 @@ class _ProfilePageState extends State<ProfilePage> {
                     const SizedBox(height: 20),
 
                     // Age Field
-                    _buildProfileItem(
+                    _buildEditableItem(
                       icon: Icons.cake_outlined,
-                      label: 'Age',
-                      value: userData['UserAge']?.toString() ?? 'Not set',
+                      label: "Age",
+                      controller: _ageController,
+                      enabled: isEditing,
                     ),
 
                     const SizedBox(height: 20),
 
                     // Contact Field
-                    _buildProfileItem(
+                    _buildEditableItem(
                       icon: Icons.phone_outlined,
-                      label: 'Contact',
-                      value: userData['UserContact'] ?? 'Not set',
+                      label: "Contact",
+                      controller: _contactController,
+                      enabled: isEditing,
                     ),
                   ],
                 ),
@@ -156,23 +226,27 @@ class _ProfilePageState extends State<ProfilePage> {
               width: 200,
               height: 51,
               decoration: BoxDecoration(
-                color: const Color(0xFF2E96B2),
+                color: Color(0xFF2E96B2),
                 borderRadius: BorderRadius.circular(25),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.3),
                     blurRadius: 6,
-                    offset: const Offset(0, 3),
+                    offset: Offset(0, 3),
                   ),
                 ],
               ),
               child: TextButton(
                 onPressed: () {
-                  // Navigate to edit profile page
-                  // Navigator.push(context, MaterialPageRoute(builder: (_) => EditProfilePage()));
+                  if (isEditing) {
+                    _saveProfile();
+                  }
+                  setState(() {
+                    isEditing = !isEditing;
+                  });
                 },
-                child: const Text(
-                  "Edit Profile",
+                child: Text(
+                  isEditing ? "Save" : "Edit Profile",
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 18,
@@ -180,53 +254,56 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ),
               ),
-            ),
+            )
           ],
         ),
       ),
     );
   }
 
-  Widget _buildProfileItem({
+  Widget _buildEditableItem({
     required IconData icon,
     required String label,
-    required String value,
+    required TextEditingController controller,
+    required bool enabled,
   }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          icon,
-          color: const Color(0xFF2E96B2),
-          size: 28,
-        ),
-        const SizedBox(width: 16),
+        Icon(icon, color: Color(0xFF2E96B2), size: 28),
+        SizedBox(width: 16),
+
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                   color: Colors.grey,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: const TextStyle(
+              SizedBox(height: 4),
+
+              TextField(
+                controller: controller,
+                enabled: enabled,
+                decoration: InputDecoration(
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w500,
-                  color: Colors.black,
+                  color: enabled ? Colors.black : Colors.grey[900],
                 ),
               ),
-              const SizedBox(height: 8),
-              Container(
-                height: 1,
-                color: Colors.grey.withOpacity(0.3),
-              ),
+
+              SizedBox(height: 8),
+              Container(height: 1, color: Colors.grey.withOpacity(0.3)),
             ],
           ),
         ),

@@ -1,16 +1,16 @@
-import 'package:care_companion/FamilyConnect/ManageElderly.dart';
+import 'package:care_companion/FamilyConnect/InvitationCodeEntry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-// Import your other pages (replace with your actual page names)
+// Import your other pages
 import '../AccountManagement/StartPage.dart';
 import '../AccountManagement/login.dart';
 import '../home.dart';
 import '../NutritionTrackingAndMealLogging.dart';
-import '../FamilyConnect/AddDependent.dart';
 import '../AccountManagement/profile.dart';
+import 'ManageConnections.dart';
 
 class FamilyConnectScreen extends StatefulWidget {
   const FamilyConnectScreen({super.key});
@@ -23,69 +23,183 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
   String userName = "User";
   final Color primaryColor = const Color(0xFF2E96B2);
   final Color sosColor = const Color(0xFFC60505);
-  bool _showSlideDrawer = false;
+
+  // Data from Firestore
+  List<Map<String, dynamic>> _elderlyConnections = [];
+  List<Map<String, dynamic>> _caregiverConnections = [];
+  bool _isLoading = true;
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   @override
   void initState() {
     super.initState();
-    User? user = FirebaseAuth.instance.currentUser;
-    print('Current user: ${user?.email}');
-    _fetchUserName();
+    _fetchUserData();
   }
 
-  void _fetchUserName() async {
+  void _fetchUserData() async {
     try {
       User? user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        _redirectToLogin();
+        return;
+      }
 
-      if (user != null) {
-        print('Logged in as: ${user.email}');
+      // Fetch user name
+      DocumentSnapshot userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
 
-        DocumentSnapshot userDoc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .get();
-
-        if (userDoc.exists) {
-          Map<String, dynamic> data = userDoc.data() as Map<String, dynamic>;
-
-          setState(() {
-            userName = data['UserName'] ?? user.email ?? "User";
-          });
-        } else {
-          print('User document not found');
-          setState(() {
-            userName = user.email ?? "User";
-          });
-        }
-      } else {
-        print('No user logged in');
-        setState(() => userName = "User");
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => LoginPage()),
-          );
+      if (userDoc.exists) {
+        Map<String, dynamic> data = userDoc.data() as Map<String, dynamic>;
+        setState(() {
+          userName = data['UserName'] ?? user.email ?? "User";
         });
       }
+
+      // Fetch connections data for drawer
+      await _fetchConnections(user.uid);
+
     } catch (e) {
-      print("Error fetching username: $e");
-      setState(() => userName = "User");
+      print("Error fetching user data: $e");
+      setState(() {
+        userName = "User";
+        _isLoading = false;
+      });
     }
   }
 
-  void _toggleSlideDrawer() {
-    setState(() {
-      _showSlideDrawer = !_showSlideDrawer;
+  Future<void> _fetchConnections(String userId) async {
+    try {
+      // Fetch elderly connections
+      final elderlySnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .collection('elderlyConnections')
+          .get();
+
+      // Fetch caregiver connections
+      final caregiverSnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .collection('caregiverConnections')
+          .get();
+
+      setState(() {
+        _elderlyConnections = elderlySnapshot.docs.map((doc) => doc.data()).toList();
+        _caregiverConnections = caregiverSnapshot.docs.map((doc) => doc.data()).toList();
+        _isLoading = false;
+      });
+    } catch (e) {
+      print("Error fetching connections: $e");
+      setState(() => _isLoading = false);
+    }
+  }
+
+  void _redirectToLogin() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => LoginPage()),
+        );
+      }
     });
+  }
+
+  void _showSOSDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Icon(Icons.warning, color: Colors.red, size: 28),
+            SizedBox(width: 12),
+            Text(
+              "Emergency SOS",
+              style: TextStyle(
+                color: Colors.red,
+                fontWeight: FontWeight.bold,
+                fontSize: 20,
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Are you sure you want to activate emergency SOS?",
+              style: TextStyle(fontSize: 16),
+            ),
+            SizedBox(height: 16),
+            Text(
+              "This will:",
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 8),
+            Text("• Notify all your emergency contacts"),
+            Text("• Share your location with caregivers"),
+            Text("• Call emergency services if enabled"),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text("Cancel", style: TextStyle(color: Colors.grey[600])),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            ),
+            onPressed: () {
+              Navigator.pop(context);
+              _activateSOS();
+            },
+            child: Text("ACTIVATE SOS", style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _activateSOS() {
+    // Implement actual SOS functionality
+    print("SOS Activated!");
+
+    // Show success message
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text("SOS Alert activated! Help is on the way."),
+        backgroundColor: Colors.red,
+        duration: Duration(seconds: 5),
+        action: SnackBarAction(
+          label: "Dismiss",
+          textColor: Colors.white,
+          onPressed: () {
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          },
+        ),
+      ),
+    );
+
+    // TODO: Implement actual SOS logic:
+    // - Notify emergency contacts
+    // - Share location
+    // - Call emergency services
+    // - Send push notifications
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: Color(0xFFF8FAFB), // Same background color as HomePage
+      backgroundColor: Color(0xFFF8FAFB),
       drawer: _buildDrawer(),
       body: _familyConnectContent(),
     );
@@ -94,26 +208,35 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
   // ---------------- FAMILY CONNECT CONTENT ----------------
   Widget _familyConnectContent() {
     return SafeArea(
-      child: SingleChildScrollView(
-        physics: BouncingScrollPhysics(),
-        child: Padding(
-          padding: const EdgeInsets.all(20), // Same padding as HomePage
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _modernHeader(),
-              const SizedBox(height: 24),
-              _buildSOSSection(),
-              const SizedBox(height: 40),
-              _buildMenuOptionsContent(),
-            ],
+      child: Column(
+        children: [
+          // Fixed height header section
+          Container(
+            padding: const EdgeInsets.all(20),
+            child: _modernHeader(),
           ),
-        ),
+          // Scrollable content section
+          Expanded(
+            child: SingleChildScrollView(
+              physics: BouncingScrollPhysics(),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Column(
+                  children: [
+                    _buildSOSSection(),
+                    const SizedBox(height: 40),
+                    _buildMenuOptionsContent(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  // ---------------- MODERN HEADER (Same as HomePage) ----------------
+  // ---------------- MODERN HEADER ----------------
   Widget _modernHeader() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -147,29 +270,37 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
           ),
         ),
 
-        // Spacer
-        const SizedBox(width: 12),
-
-        // User Name in the middle (flexible)
+        // User Name in the middle
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                userName,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1A1A1A),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "Family Connect",
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A1A1A),
+                  ),
                 ),
-              ),
-            ],
+                SizedBox(height: 2),
+                Text(
+                  userName,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.grey[600],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
 
-        // Bell icon on the RIGHT
+        // Notifications icon
         IconButton(
-          icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 35),
+          icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 30),
           onPressed: () {
             // TODO: Handle notifications tap
           },
@@ -178,14 +309,14 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     );
   }
 
-  // Build the redesigned drawer/sidebar content
+  // ---------------- DRAWER ----------------
   Widget _buildDrawer() {
     return Drawer(
       backgroundColor: Colors.white,
       child: SafeArea(
         child: Column(
           children: [
-            // Centered User Info Section
+            // User Info Section - Fixed height
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(30),
@@ -198,11 +329,10 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               ),
               child: Column(
                 children: [
-                  // User Icon - Now tappable for profile
+                  // User Icon
                   GestureDetector(
                     onTap: () {
                       Navigator.pop(context);
-                      // Navigate to profile page
                       Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage()));
                     },
                     child: Container(
@@ -220,10 +350,9 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                         ],
                       ),
                       child: Center(
-                        child: SvgPicture.asset(
-                          'assets/icons/user.svg',
-                          width: 40,
-                          height: 41,
+                        child: Icon(
+                          Icons.person,
+                          size: 40,
                           color: const Color(0xFF2E96B2),
                         ),
                       ),
@@ -243,51 +372,116 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                   ),
                   const SizedBox(height: 8),
 
-                  // Primary User Badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Primary User',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.white.withOpacity(0.9),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+                  // User Type Badge - FIXED: Check if field exists
+                  FutureBuilder<DocumentSnapshot>(
+                    future: FirebaseFirestore.instance
+                        .collection('users')
+                        .doc(FirebaseAuth.instance.currentUser?.uid)
+                        .get(),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            "Loading...",
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.white.withOpacity(0.9),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        );
+                      }
+
+                      if (snapshot.hasError || !snapshot.hasData || !snapshot.data!.exists) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            "User",
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.white.withOpacity(0.9),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        );
+                      }
+
+                      final data = snapshot.data!.data() as Map<String, dynamic>?;
+                      String userType = "User";
+
+                      // Safe check for UserType field
+                      if (data != null && data.containsKey('UserType')) {
+                        userType = data['UserType'] ?? "User";
+                      }
+
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          userType.replaceFirst(userType[0], userType[0].toUpperCase()),
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.white.withOpacity(0.9),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
             ),
 
+            // Scrollable connections section
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(vertical: 20),
+              child: _isLoading
+                  ? Center(child: CircularProgressIndicator(color: primaryColor))
+                  : (_elderlyConnections.isEmpty && _caregiverConnections.isEmpty)
+                  ? _buildEmptyDrawerState()
+                  : SingleChildScrollView(
+                physics: BouncingScrollPhysics(),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Dependents Section
-                    _buildDrawerSection(
-                      title: "Dependents",
-                      icon: Icons.family_restroom,
-                      items: const ["Mother", "Father", "Grandfather"],
-                    ),
+                    const SizedBox(height: 20),
+                    // Elderly Connections Section
+                    if (_elderlyConnections.isNotEmpty)
+                      _buildDrawerSection(
+                        title: "Elderly Connections",
+                        icon: Icons.elderly,
+                        items: _elderlyConnections
+                            .map((elderly) => elderly['elderlyName']?.toString() ?? 'Unknown')
+                            .toList(),
+                      ),
 
-                    // Care Team Section
-                    _buildDrawerSection(
-                      title: "Care Team",
-                      icon: Icons.medical_services,
-                      items: const ["Lau", "Dr. Smith", "Nurse Jane"],
-                    ),
+                    // Caregiver Connections Section
+                    if (_caregiverConnections.isNotEmpty)
+                      _buildDrawerSection(
+                        title: "Care Team",
+                        icon: Icons.medical_services,
+                        items: _caregiverConnections
+                            .map((caregiver) => caregiver['caregiverName']?.toString() ?? 'Unknown')
+                            .toList(),
+                      ),
+                    const SizedBox(height: 20),
                   ],
                 ),
               ),
             ),
 
-            // Red Logout Button
+            // Fixed height logout button
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(20),
@@ -317,6 +511,38 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                     ),
                   ],
                 ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyDrawerState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.people_outline, size: 60, color: Colors.grey[400]),
+            SizedBox(height: 16),
+            Text(
+              "No connections yet",
+              style: TextStyle(
+                fontSize: 16,
+                color: Colors.grey[600],
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            SizedBox(height: 8),
+            Text(
+              "Add elderly or invite caregivers to get started",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[500],
               ),
             ),
           ],
@@ -358,8 +584,8 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
             ),
           ),
 
-          // Section Items with White Cards and Box Shadow
-          ...items.map((item) => Container(
+          // Section Items - Limited to show only a few items
+          ...items.take(5).map((item) => Container(
             margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -396,12 +622,25 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                 size: 20,
               ),
               onTap: () {
-                print('Tapped on: $item');
                 Navigator.pop(context);
-                // Add navigation logic here for each dependent/care team member
+                // Navigate to connection details
               },
             ),
           )).toList(),
+
+          // Show "more" indicator if there are more items
+          if (items.length > 5)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                "+ ${items.length - 5} more...",
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[600],
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
 
           const SizedBox(height: 8),
         ],
@@ -414,6 +653,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Text('Logout'),
           content: const Text('Are you sure you want to logout?'),
           actions: [
@@ -441,63 +681,152 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     );
   }
 
-  // Rest of your existing methods remain the same...
+  // ---------------- MENU OPTIONS ----------------
   Widget _buildMenuOptionsContent() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 0), // Remove horizontal padding since parent already has it
+      padding: const EdgeInsets.symmetric(horizontal: 0),
       child: Column(
         children: [
           _buildMenuOption(
             iconPath: 'assets/icons/ManageElderly.svg',
-            title: "Manage Elderly",
+            title: "Manage Connections",
+            subtitle: "Elderly & Caregivers",
             iconWidth: 51,
             iconHeight: 51,
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const ManageElderly()),
+                MaterialPageRoute(builder: (context) => ManageConnections()),
               );
             },
           ),
           const SizedBox(height: 20),
           _buildMenuOption(
             iconPath: 'assets/icons/MyCareTeam.svg',
-            title: "My Care Team",
+            title: "Emergency Contacts",
+            subtitle: "Manage SOS contacts",
             iconWidth: 43,
             iconHeight: 43,
-            onTap: () {},
+            onTap: () {
+              // TODO: Navigate to emergency contacts
+            },
           ),
+
+          const SizedBox(height: 20),
+
+          // Invitation Code Button
+          GestureDetector(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => InvitationCodeEntry()),
+              );
+            },
+            child: Container(
+              height: 80,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: Color(0xFFE5E5E5), width: 1),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.1),
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  // Icon
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: primaryColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Center(
+                      child: Icon(
+                        Icons.qr_code,
+                        color: primaryColor,
+                        size: 28,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+
+                  // Text
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: const [
+                        Text(
+                          "I HAVE AN INVITATION CODE",
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.black,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          "Join as caregiver using a code",
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  Icon(Icons.chevron_right, color: Colors.grey, size: 24),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
         ],
       ),
     );
   }
 
+  // ---------------- SOS SECTION ----------------
   Widget _buildSOSSection() {
     return Column(
       children: [
-        // SOS Circle Button - Centered
+        // SOS Circle Button - Made smaller and responsive
         Center(
           child: GestureDetector(
-            onTap: () {
-              // SOS functionality
-            },
+            onTap: _showSOSDialog,
             child: Container(
-              width: 233,
-              height: 233,
+              width: 120, // Further reduced
+              height: 120, // Further reduced
               decoration: BoxDecoration(
                 color: sosColor,
                 shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: sosColor.withOpacity(0.4),
+                    blurRadius: 20,
+                    offset: Offset(0, 10),
+                  ),
+                ],
               ),
               child: const Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  Icon(Icons.emergency, color: Colors.white, size: 32),
+                  SizedBox(height: 6),
                   Text(
                     'SOS',
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 64,
+                      fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      letterSpacing: 20,
                     ),
                   ),
                 ],
@@ -505,16 +834,16 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
-        // ACTIVATE SOS ALERT Text - Centered
+        // Instruction Text
         const Center(
           child: Text(
-            'ACTIVATE SOS ALERT',
+            'Tap to activate emergency alert',
             style: TextStyle(
-              color: Colors.black,
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
+              color: Colors.black54,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
@@ -526,13 +855,14 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     required String iconPath,
     required String title,
     required VoidCallback onTap,
+    String? subtitle,
     double iconWidth = 51,
     double iconHeight = 51,
   }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        height: 70,
+        height: 80,
         padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -543,35 +873,63 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.5),
-              blurRadius: 5,
-              offset: const Offset(0, 3),
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
         child: Row(
           children: [
-            // Icon with individual size
-            SvgPicture.asset(
-              iconPath,
-              width: iconWidth,
-              height: iconHeight,
-              color: primaryColor,
-            ),
-
-            Expanded(
+            // Icon
+            Container(
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(
+                color: primaryColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Center(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.black,
-                  ),
-                  textAlign: TextAlign.center,
+                child: SvgPicture.asset(
+                  iconPath,
+                  width: iconWidth * 0.6,
+                  height: iconHeight * 0.6,
+                  color: primaryColor,
                 ),
               ),
             ),
+            const SizedBox(width: 16),
+
+            // Text Content
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.black,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            // Chevron icon
+            Icon(Icons.chevron_right, color: Colors.grey[400], size: 24),
           ],
         ),
       ),
