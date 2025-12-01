@@ -681,7 +681,6 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     );
   }
 
-  // ---------------- MENU OPTIONS ----------------
   Widget _buildMenuOptionsContent() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 0),
@@ -700,21 +699,10 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               );
             },
           ),
-          const SizedBox(height: 20),
-          _buildMenuOption(
-            iconPath: 'assets/icons/MyCareTeam.svg',
-            title: "Emergency Contacts",
-            subtitle: "Manage SOS contacts",
-            iconWidth: 43,
-            iconHeight: 43,
-            onTap: () {
-              // TODO: Navigate to emergency contacts
-            },
-          ),
 
           const SizedBox(height: 20),
 
-          // Invitation Code Button
+          // Invitation Code Button - FIXED VERSION
           GestureDetector(
             onTap: () {
               Navigator.push(
@@ -723,8 +711,8 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               );
             },
             child: Container(
-              height: 80,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              height: 90, // Increased from 80 to 90
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), // Adjusted padding
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(15),
@@ -757,25 +745,30 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
                   ),
                   const SizedBox(width: 16),
 
-                  // Text
+                  // Text with overflow handling
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
+                      children: [
+                        // Title with overflow handling
                         Text(
                           "I HAVE AN INVITATION CODE",
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 15, // Reduced from 16 to 15
                             fontWeight: FontWeight.w700,
                             color: Colors.black,
+                            height: 1.2, // Adjusted line height
                           ),
+                          maxLines: 2, // Allow wrapping to 2 lines
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        SizedBox(height: 4),
+                        const SizedBox(height: 4),
+                        // Subtitle
                         Text(
                           "Join as caregiver using a code",
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: 13, // Reduced from 14 to 13
                             color: Colors.grey,
                           ),
                         ),
