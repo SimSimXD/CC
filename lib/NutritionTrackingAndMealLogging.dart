@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../services/firebase_service.dart';
 import 'database/food_database.dart';
 
 // Export this class to be used by HomePage
@@ -19,22 +20,34 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
     "Snacks": [],
   };
 
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
   @override
   void initState() {
     super.initState();
-    _loadMealLogs();
+    _loadMealLogsFromFirebase();
   }
 
-  // Load meal logs from shared preferences
-  Future<void> _loadMealLogs() async {
+  // Load meal logs from Firebase
+  Future<void> _loadMealLogsFromFirebase() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedLogs = prefs.getString('meal_logs');
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        print("No user logged in");
+        return;
+      }
 
-      if (savedLogs != null && savedLogs.isNotEmpty) {
-        final decoded = json.decode(savedLogs) as Map<String, dynamic>;
+      final mealsCollection = _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('mealLogs');
 
+      final snapshot = await mealsCollection.get();
+
+      if (snapshot.docs.isNotEmpty) {
         setState(() {
+          // Reset meal logs
           mealLogs = {
             "Breakfast": [],
             "Lunch": [],
@@ -42,82 +55,125 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
             "Snacks": [],
           };
 
-          for (final entry in decoded.entries) {
-            if (mealLogs.containsKey(entry.key)) {
-              final List<dynamic> mealsList = entry.value;
-              mealLogs[entry.key] = mealsList.map((mealData) {
-                return MealLog(
-                  date: DateTime.parse(mealData['date']),
-                  mealType: mealData['mealType'],
-                  foodName: mealData['foodName'],
-                  portion: mealData['portion'].toDouble(),
-                  calories: mealData['calories'],
-                  protein: mealData['protein'].toDouble(),
-                  carbs: mealData['carbs'].toDouble(),
-                  fat: mealData['fat'].toDouble(),
-                );
-              }).toList();
+          for (var doc in snapshot.docs) {
+            final data = doc.data();
+            final mealType = data['mealType'] as String;
+            final meal = MealLog(
+              date: (data['date'] as Timestamp).toDate(),
+              mealType: mealType,
+              foodName: data['foodName'] as String,
+              portion: (data['portion'] as num).toDouble(),
+              calories: data['calories'] as int,
+              protein: (data['protein'] as num).toDouble(),
+              carbs: (data['carbs'] as num).toDouble(),
+              fat: (data['fat'] as num).toDouble(),
+              id: doc.id, // Store the Firestore document ID
+            );
+
+            if (mealLogs.containsKey(mealType)) {
+              mealLogs[mealType]!.add(meal);
             }
           }
         });
       }
     } catch (e) {
-      print('Error loading meal logs: $e');
+      print('Error loading meal logs from Firebase: $e');
     }
   }
 
-  // Save meal logs to shared preferences
-  Future<void> _saveMealLogs() async {
+  // Save meal logs to Firebase
+  Future<void> _saveMealToFirebase(MealLog meal) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-
-      final Map<String, dynamic> logsToSave = {};
-      for (final entry in mealLogs.entries) {
-        logsToSave[entry.key] = entry.value.map((meal) {
-          return {
-            'date': meal.date.toIso8601String(),
-            'mealType': meal.mealType,
-            'foodName': meal.foodName,
-            'portion': meal.portion,
-            'calories': meal.calories,
-            'protein': meal.protein,
-            'carbs': meal.carbs,
-            'fat': meal.fat,
-          };
-        }).toList();
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        throw Exception("No user logged in");
       }
 
-      await prefs.setString('meal_logs', json.encode(logsToSave));
+      final mealsCollection = _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('mealLogs');
+
+      final mealData = {
+        'date': Timestamp.fromDate(meal.date),
+        'mealType': meal.mealType,
+        'foodName': meal.foodName,
+        'portion': meal.portion,
+        'calories': meal.calories,
+        'protein': meal.protein,
+        'carbs': meal.carbs,
+        'fat': meal.fat,
+        'createdAt': FieldValue.serverTimestamp(),
+      };
+
+      if (meal.id == null) {
+        // New meal - add to Firestore
+        final docRef = await mealsCollection.add(mealData);
+        meal.id = docRef.id; // Update the meal object with Firestore ID
+      } else {
+        // Existing meal - update in Firestore
+        await mealsCollection.doc(meal.id).update(mealData);
+      }
+
+      print("Meal saved to Firebase for user ${user.uid}");
     } catch (e) {
-      print('Error saving meal logs: $e');
+      print('Error saving meal to Firebase: $e');
+      rethrow;
     }
   }
 
-  // Add a meal and save to database
-  void _addMeal(String mealType, MealLog meal) {
+  // Delete meal from Firebase
+  Future<void> _deleteMealFromFirebase(MealLog meal) async {
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        throw Exception("No user logged in");
+      }
+
+      if (meal.id == null) {
+        throw Exception("Meal has no Firestore ID");
+      }
+
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('mealLogs')
+          .doc(meal.id)
+          .delete();
+
+      print("Meal deleted from Firebase: ${meal.id}");
+    } catch (e) {
+      print('Error deleting meal from Firebase: $e');
+      rethrow;
+    }
+  }
+
+  // Add a meal and save to Firebase
+  Future<void> _addMeal(String mealType, MealLog meal) async {
     setState(() {
       mealLogs[mealType]!.add(meal);
     });
-    _saveMealLogs(); // Save to database after adding
+    await _saveMealToFirebase(meal); // Save to Firebase after adding
   }
 
-  // Update a meal and save to database
-  void _updateMeal(MealLog existingMeal, MealLog updatedMeal) {
+  // Update a meal and save to Firebase
+  Future<void> _updateMeal(MealLog existingMeal, MealLog updatedMeal) async {
     setState(() {
-      final index = mealLogs[existingMeal.mealType]!.indexOf(existingMeal);
+      final index = mealLogs[existingMeal.mealType]!.indexWhere((m) => m.id == existingMeal.id);
       if (index != -1) {
+        updatedMeal.id = existingMeal.id; // Keep the same Firestore ID
         mealLogs[existingMeal.mealType]![index] = updatedMeal;
       }
     });
-    _saveMealLogs(); // Save to database after updating
+    await _saveMealToFirebase(updatedMeal); // Save to Firebase after updating
   }
 
-  // Delete a meal and save to database
-  void _deleteMeal(MealLog meal) {
+  // Delete a meal and save to Firebase
+  Future<void> _deleteMeal(MealLog meal) async {
     setState(() {
-      mealLogs[meal.mealType]!.remove(meal);
+      mealLogs[meal.mealType]!.removeWhere((m) => m.id == meal.id);
     });
-    _saveMealLogs(); // Save to database after deleting
+    await _deleteMealFromFirebase(meal); // Delete from Firebase
   }
 
   @override
@@ -758,7 +814,7 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                                                   builder: (context) => AddCustomFoodPage(
                                                     mealType: mealType,
                                                     onSave:
-                                                        (name, cal, protein, carbs, fat, portion) {
+                                                        (name, cal, protein, carbs, fat, portion) async {
                                                       final newMeal = MealLog(
                                                         date: DateTime.now(),
                                                         mealType: mealType,
@@ -769,7 +825,7 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                                                         carbs: carbs,
                                                         fat: fat,
                                                       );
-                                                      _addMeal(mealType, newMeal);
+                                                      await _addMeal(mealType, newMeal);
 
                                                       // Also save to food database
                                                       FoodDatabase.foods[name.toLowerCase()] = {
@@ -817,7 +873,7 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            onPressed: () {
+                            onPressed: () async {
                               String foodName = foodController.text.trim();
                               if (calories > 0 && foodName.isNotEmpty) {
                                 if (existingMeal != null) {
@@ -831,8 +887,9 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                                     protein: protein,
                                     carbs: carbs,
                                     fat: fat,
+                                    id: existingMeal.id, // Keep the same ID
                                   );
-                                  _updateMeal(existingMeal, updatedMeal);
+                                  await _updateMeal(existingMeal, updatedMeal);
                                 } else {
                                   // Add new meal
                                   final newMeal = MealLog(
@@ -845,7 +902,7 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                                     carbs: carbs,
                                     fat: fat,
                                   );
-                                  _addMeal(mealType, newMeal);
+                                  await _addMeal(mealType, newMeal);
                                 }
 
                                 Navigator.of(context).pop();
@@ -890,6 +947,7 @@ class MealLog {
   double protein;
   double carbs;
   double fat;
+  String? id; // Firestore document ID
 
   MealLog({
     required this.date,
@@ -900,7 +958,22 @@ class MealLog {
     required this.protein,
     required this.carbs,
     required this.fat,
+    this.id,
   });
+
+  // Optional: Add a toMap method for Firebase
+  Map<String, dynamic> toMap() {
+    return {
+      'date': Timestamp.fromDate(date),
+      'mealType': mealType,
+      'foodName': foodName,
+      'portion': portion,
+      'calories': calories,
+      'protein': protein,
+      'carbs': carbs,
+      'fat': fat,
+    };
+  }
 }
 
 class DailySummaryPage extends StatefulWidget {
@@ -1340,14 +1413,10 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
               ),
             ),
             onPressed: () {
-              // Note: We need to access the parent's delete method through the callback
-              // Since widget.mealLogs is passed by reference, we can modify it
-              // but we need to notify the parent to save
               Navigator.pop(context);
 
               // Notify parent to delete the meal and update statistics
               if (widget.onMealDeleted != null) {
-                // The parent will handle the deletion and saving
                 widget.onMealDeleted!();
               }
 
