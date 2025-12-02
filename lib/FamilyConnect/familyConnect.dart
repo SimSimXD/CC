@@ -143,9 +143,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             SizedBox(height: 8),
-            Text("• Notify all your emergency contacts"),
-            Text("• Share your location with caregivers"),
-            Text("• Call emergency services if enabled"),
+            Text("• Share your location with caregivers and elderly"),
           ],
         ),
         actions: [
