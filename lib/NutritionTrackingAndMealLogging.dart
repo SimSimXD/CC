@@ -27,6 +27,7 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
   void initState() {
     super.initState();
     _loadMealLogsFromFirebase();
+    _loadCustomFoodsFromFirebase();
   }
 
   // Load meal logs from Firebase
@@ -78,6 +79,89 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
       }
     } catch (e) {
       print('Error loading meal logs from Firebase: $e');
+    }
+  }
+
+  // Load custom foods from Firebase
+  Future<void> _loadCustomFoodsFromFirebase() async {
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        print("No user logged in");
+        return;
+      }
+
+      final customFoodsCollection = _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('customFoods');
+
+      final snapshot = await customFoodsCollection.get();
+
+      if (snapshot.docs.isNotEmpty) {
+        for (var doc in snapshot.docs) {
+          final data = doc.data();
+          final foodName = data['name'] as String;
+          final foodData = {
+            "calories": data['calories'] as int,
+            "protein": (data['protein'] as num).toDouble(),
+            "carbs": (data['carbs'] as num).toDouble(),
+            "fat": (data['fat'] as num).toDouble(),
+          };
+
+          // Add to local FoodDatabase
+          FoodDatabase.foods[foodName.toLowerCase()] = foodData;
+        }
+        print("Loaded ${snapshot.docs.length} custom foods from Firebase");
+      }
+    } catch (e) {
+      print('Error loading custom foods from Firebase: $e');
+    }
+  }
+
+  // Save custom food to Firebase
+  Future<void> _saveCustomFoodToFirebase({
+    required String name,
+    required int calories,
+    required double protein,
+    required double carbs,
+    required double fat,
+  }) async {
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        throw Exception("No user logged in");
+      }
+
+      final customFoodsCollection = _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('customFoods');
+
+      final foodData = {
+        'name': name,
+        'calories': calories,
+        'protein': protein,
+        'carbs': carbs,
+        'fat': fat,
+        'createdAt': FieldValue.serverTimestamp(),
+      };
+
+      // Use food name as document ID for easy lookup
+      await customFoodsCollection.doc(name.toLowerCase()).set(foodData);
+
+      // Also add to local FoodDatabase
+      FoodDatabase.foods[name.toLowerCase()] = {
+        "calories": calories,
+        "protein": protein,
+        "carbs": carbs,
+        "fat": fat,
+      };
+
+      print("Custom food saved to Firebase: $name");
+    } catch (e) {
+      print('Error saving custom food to Firebase: $e');
+      rethrow;
     }
   }
 
@@ -380,17 +464,17 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                   builder: (context) => DailySummaryPage(
                     mealLogs: mealLogs,
                     showEditDialog: _showAddMealDialog,
-                    onMealDeleted: () {
-                      // This callback will trigger a rebuild when a meal is deleted
-                      setState(() {});
-                    },
+                    onDeleteMeal: _deleteMeal, // Pass the delete function directly
                   ),
                 ),
-              );
+              ).then((_) {
+                // When returning from summary page, refresh the main page
+                setState(() {});
+              });
             },
             child: Center(
               child: Image.asset(
-                "assets/icons/summary.png", // Changed to summary.png
+                "assets/icons/summary.png",
                 width: 32,
                 height: 32,
               ),
@@ -815,6 +899,16 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                                                     mealType: mealType,
                                                     onSave:
                                                         (name, cal, protein, carbs, fat, portion) async {
+                                                      // Save custom food to Firebase
+                                                      await _saveCustomFoodToFirebase(
+                                                        name: name,
+                                                        calories: cal,
+                                                        protein: protein,
+                                                        carbs: carbs,
+                                                        fat: fat,
+                                                      );
+
+                                                      // Create and add the meal
                                                       final newMeal = MealLog(
                                                         date: DateTime.now(),
                                                         mealType: mealType,
@@ -826,14 +920,6 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                                                         fat: fat,
                                                       );
                                                       await _addMeal(mealType, newMeal);
-
-                                                      // Also save to food database
-                                                      FoodDatabase.foods[name.toLowerCase()] = {
-                                                        "calories": cal,
-                                                        "protein": protein,
-                                                        "carbs": carbs,
-                                                        "fat": fat,
-                                                      };
                                                     },
                                                   ),
                                                 ),
@@ -980,13 +1066,13 @@ class DailySummaryPage extends StatefulWidget {
   final Map<String, List<MealLog>> mealLogs;
   final Future<void> Function(String mealType, {MealLog? existingMeal})
   showEditDialog;
-  final VoidCallback? onMealDeleted;
+  final Future<void> Function(MealLog meal) onDeleteMeal;
 
   const DailySummaryPage({
     super.key,
     required this.mealLogs,
     required this.showEditDialog,
-    this.onMealDeleted,
+    required this.onDeleteMeal,
   });
 
   @override
@@ -1015,7 +1101,9 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
       appBar: AppBar(
         title: const Text(
           "Nutrition Summary",
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
+          style: TextStyle(fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: Colors.white),
         ),
         backgroundColor: Color(0xFF2E96B2),
         foregroundColor: Colors.white,
@@ -1027,7 +1115,8 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
           ),
         ),
       ),
-      body: sortedDates.isEmpty ? _buildEmptyState() : _buildSummaryList(sortedDates, mealsByDate),
+      body: sortedDates.isEmpty ? _buildEmptyState() : _buildSummaryList(
+          sortedDates, mealsByDate),
     );
   }
 
@@ -1072,7 +1161,8 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
     );
   }
 
-  Widget _buildSummaryList(List<String> sortedDates, Map<String, List<MealLog>> mealsByDate) {
+  Widget _buildSummaryList(List<String> sortedDates,
+      Map<String, List<MealLog>> mealsByDate) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: sortedDates.map((dateStr) {
@@ -1112,7 +1202,8 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
             ],
           ),
           child: ExpansionTile(
-            tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            tilePadding: const EdgeInsets.symmetric(
+                horizontal: 20, vertical: 12),
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1135,11 +1226,17 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
             ),
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 16, vertical: 8),
                 child: Column(
                   children: [
                     // Meal type sections
-                    for (final mealType in ["Breakfast", "Lunch", "Dinner", "Snacks"])
+                    for (final mealType in [
+                      "Breakfast",
+                      "Lunch",
+                      "Dinner",
+                      "Snacks"
+                    ])
                       if (mealsByType.containsKey(mealType))
                         _buildMealTypeSection(mealType, mealsByType[mealType]!),
                   ],
@@ -1155,11 +1252,16 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
   Widget _buildMealTypeSection(String mealType, List<MealLog> meals) {
     Color getMealColor(String type) {
       switch (type.toLowerCase()) {
-        case "breakfast": return Color(0xFFFF6B6B);
-        case "lunch": return Color(0xFF4ECDC4);
-        case "dinner": return Color(0xFFFF6B9D);
-        case "snacks": return Color(0xFFFFE66D);
-        default: return Color(0xFF2E96B2);
+        case "breakfast":
+          return Color(0xFFFF6B6B);
+        case "lunch":
+          return Color(0xFF4ECDC4);
+        case "dinner":
+          return Color(0xFFFF6B9D);
+        case "snacks":
+          return Color(0xFFFFE66D);
+        default:
+          return Color(0xFF2E96B2);
       }
     }
 
@@ -1246,18 +1348,17 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              icon: Icon(Icons.edit_rounded, color: Color(0xFF2E96B2), size: 20),
+              icon: Icon(
+                  Icons.edit_rounded, color: Color(0xFF2E96B2), size: 20),
               onPressed: () async {
                 await widget.showEditDialog(meal.mealType, existingMeal: meal);
+                // Just refresh the current page to show updated meal data
                 setState(() {});
-                // Notify parent to update statistics
-                if (widget.onMealDeleted != null) {
-                  widget.onMealDeleted!();
-                }
               },
             ),
             IconButton(
-              icon: Icon(Icons.delete_rounded, color: Colors.red.shade400, size: 20),
+              icon: Icon(
+                  Icons.delete_rounded, color: Colors.red.shade400, size: 20),
               onPressed: () {
                 _showDeleteConfirmation(meal);
               },
@@ -1315,7 +1416,8 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
             spacing: 16,
             runSpacing: 4,
             children: [
-              Text("🥩 ${protein.toStringAsFixed(1)}g protein", style: textStyle),
+              Text(
+                  "🥩 ${protein.toStringAsFixed(1)}g protein", style: textStyle),
               Text("🍚 ${carbs.toStringAsFixed(1)}g carbs", style: textStyle),
               Text("🥑 ${fat.toStringAsFixed(1)}g fat", style: textStyle),
             ],
@@ -1348,7 +1450,8 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
         final month = int.parse(parts[1]);
         final day = int.parse(parts[2]);
         final date = DateTime(year, month, day);
-        return "${_getWeekday(date.weekday)}, ${day.toString().padLeft(2, '0')}/${month.toString().padLeft(2, '0')}/$year";
+        return "${_getWeekday(date.weekday)}, ${day.toString().padLeft(
+            2, '0')}/${month.toString().padLeft(2, '0')}/$year";
       }
     } catch (e) {
       // If parsing fails, return the original string
@@ -1358,83 +1461,95 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
 
   String _getWeekday(int weekday) {
     switch (weekday) {
-      case 1: return 'Monday';
-      case 2: return 'Tuesday';
-      case 3: return 'Wednesday';
-      case 4: return 'Thursday';
-      case 5: return 'Friday';
-      case 6: return 'Saturday';
-      case 7: return 'Sunday';
-      default: return '';
+      case 1:
+        return 'Monday';
+      case 2:
+        return 'Tuesday';
+      case 3:
+        return 'Wednesday';
+      case 4:
+        return 'Thursday';
+      case 5:
+        return 'Friday';
+      case 6:
+        return 'Saturday';
+      case 7:
+        return 'Sunday';
+      default:
+        return '';
     }
   }
 
+  //delete meal
   void _showDeleteConfirmation(MealLog meal) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        title: Row(
-          children: [
-            Container(
-              padding: EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.red.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(Icons.delete_rounded, color: Colors.red),
+      builder: (context) =>
+          AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
             ),
-            SizedBox(width: 12),
-            Text(
-              "Delete Meal",
-              style: TextStyle(fontSize: 18),
+            title: Row(
+              children: [
+                Container(
+                  padding: EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(Icons.delete_rounded, color: Colors.red),
+                ),
+                SizedBox(width: 12),
+                Text(
+                  "Delete Meal",
+                  style: TextStyle(fontSize: 18),
+                ),
+              ],
             ),
-          ],
-        ),
-        content: Text(
-          "Are you sure you want to delete ${meal.foodName} from ${meal.mealType}?",
-          style: TextStyle(color: Colors.grey[600]),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              "Cancel",
+            content: Text(
+              "Are you sure you want to delete ${meal.foodName} from ${meal
+                  .mealType}?",
               style: TextStyle(color: Colors.grey[600]),
             ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(
+                  "Cancel",
+                  style: TextStyle(color: Colors.grey[600]),
+                ),
               ),
-            ),
-            onPressed: () {
-              Navigator.pop(context);
-
-              // Notify parent to delete the meal and update statistics
-              if (widget.onMealDeleted != null) {
-                widget.onMealDeleted!();
-              }
-
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text("Deleted ${meal.foodName}"),
-                  backgroundColor: Colors.green,
-                  behavior: SnackBarBehavior.floating,
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-              );
-            },
-            child: Text("Delete"),
+                onPressed: () async {
+                  Navigator.pop(context);
+
+                  // Call the delete function
+                  await widget.onDeleteMeal(meal);
+
+                  // Refresh the summary page
+                  setState(() {});
+
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text("Deleted ${meal.foodName}"),
+                      backgroundColor: Colors.green,
+                      behavior: SnackBarBehavior.floating,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  );
+                },
+                child: Text("Delete"),
+              ),
+            ],
           ),
-        ],
-      ),
     );
   }
 }
@@ -1590,11 +1705,11 @@ class _AddCustomFoodPageState extends State<AddCustomFoodPage> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 25),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Color(0xFF2E96B2),
-                      padding: EdgeInsets.symmetric(vertical: 16),
+                      padding: EdgeInsets.symmetric(vertical: 18),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -1615,14 +1730,6 @@ class _AddCustomFoodPageState extends State<AddCustomFoodPage> {
                           : 1.5;
 
                       widget.onSave(name, calories, protein, carbs, fat, portion);
-
-                      // Also save custom food to FoodDatabase
-                      FoodDatabase.foods[name.toLowerCase()] = {
-                        "calories": calories,
-                        "protein": protein,
-                        "carbs": carbs,
-                        "fat": fat,
-                      };
 
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
