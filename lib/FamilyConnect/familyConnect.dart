@@ -11,6 +11,7 @@ import '../home.dart';
 import '../NutritionTrackingAndMealLogging.dart';
 import '../AccountManagement/profile.dart';
 import 'ManageConnections.dart';
+import 'ElderlyMedicationDashboard.dart';
 
 class FamilyConnectScreen extends StatefulWidget {
   const FamilyConnectScreen({super.key});
@@ -278,21 +279,14 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "Family Connect",
+                  userName,
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 24,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF1A1A1A),
                   ),
                 ),
                 SizedBox(height: 2),
-                Text(
-                  userName,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.grey[600],
-                  ),
-                ),
               ],
             ),
           ),
@@ -300,7 +294,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
 
         // Notifications icon
         IconButton(
-          icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 30),
+          icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 35),
           onPressed: () {
             // TODO: Handle notifications tap
           },
@@ -623,7 +617,23 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               ),
               onTap: () {
                 Navigator.pop(context);
-                // Navigate to connection details
+                // Find the elderly ID from the connections list
+                final elderlyConnection = _elderlyConnections.firstWhere(
+                      (elderly) => elderly['elderlyName'] == item,
+                  orElse: () => {},
+                );
+
+                if (elderlyConnection.isNotEmpty) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ElderlyMedicationDashboard(
+                        elderlyId: elderlyConnection['elderlyId'] ?? '',
+                        elderlyName: item,
+                      ),
+                    ),
+                  );
+                }
               },
             ),
           )).toList(),

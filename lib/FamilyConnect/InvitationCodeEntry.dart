@@ -1,6 +1,4 @@
-// InvitationCodeEntry.dart
 import 'package:flutter/material.dart';
-
 import 'AcceptInvitationScreen.dart';
 
 class InvitationCodeEntry extends StatefulWidget {
@@ -11,8 +9,86 @@ class InvitationCodeEntry extends StatefulWidget {
 }
 
 class _InvitationCodeEntryState extends State<InvitationCodeEntry> {
-  final TextEditingController _codeController = TextEditingController();
+  final List<TextEditingController> _controllers = List.generate(6, (index) => TextEditingController());
+  final List<FocusNode> _focusNodes = List.generate(6, (index) => FocusNode());
   final Color primaryColor = const Color(0xFF2E96B2);
+  String _enteredCode = '';
+
+  @override
+  void initState() {
+    super.initState();
+    // Initialize focus nodes
+    for (int i = 0; i < 6; i++) {
+      _controllers[i].addListener(() {
+        _updateEnteredCode();
+      });
+    }
+  }
+
+  void _updateEnteredCode() {
+    String code = '';
+    for (int i = 0; i < 6; i++) {
+      code += _controllers[i].text;
+    }
+    setState(() {
+      _enteredCode = code;
+    });
+  }
+
+  void _onDigitChanged(String value, int index) {
+    // Only allow single character
+    if (value.length > 1) {
+      _controllers[index].text = value[value.length - 1];
+    }
+
+    // Auto move to next field
+    if (value.isNotEmpty && index < 5) {
+      Future.delayed(Duration(milliseconds: 50), () {
+        _focusNodes[index + 1].requestFocus();
+      });
+    }
+
+    // Auto move to previous field on backspace
+    if (value.isEmpty && index > 0) {
+      Future.delayed(Duration(milliseconds: 50), () {
+        _focusNodes[index - 1].requestFocus();
+      });
+    }
+  }
+
+  void _validateInvitationCode() {
+    if (_enteredCode.length == 6) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AcceptInvitationScreen(invitationId: _enteredCode),
+        ),
+      );
+    } else {
+      _showError('Please enter all 6 characters');
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    for (var controller in _controllers) {
+      controller.dispose();
+    }
+    for (var focusNode in _focusNodes) {
+      focusNode.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +100,7 @@ class _InvitationCodeEntryState extends State<InvitationCodeEntry> {
         foregroundColor: Colors.white,
       ),
       body: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -39,43 +115,39 @@ class _InvitationCodeEntryState extends State<InvitationCodeEntry> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Enter the 6-digit code you received via SMS',
+              'Enter the 6-digit code you received via WhatsApp',
               style: TextStyle(
                 color: Colors.grey[600],
                 fontSize: 16,
               ),
             ),
             const SizedBox(height: 40),
-            TextField(
-              controller: _codeController,
-              decoration: InputDecoration(
-                labelText: 'Invitation Code',
-                hintText: 'e.g., ABC123',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                prefixIcon: Icon(Icons.confirmation_number, color: primaryColor),
+
+            // 6 horizontal lines for code input
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: List.generate(6, (index) {
+                  return _buildDigitField(index);
+                }),
               ),
-              style: TextStyle(fontSize: 18, letterSpacing: 1.5),
-              textAlign: TextAlign.center,
-              maxLength: 6,
             ),
-            const SizedBox(height: 30),
+
+            const SizedBox(height: 50),
+
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () {
-                  if (_codeController.text.trim().isNotEmpty) {
-                    _validateInvitationCode(_codeController.text.trim());
-                  }
-                },
+                onPressed: _enteredCode.length == 6 ? _validateInvitationCode : null,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryColor,
+                  backgroundColor: _enteredCode.length == 6 ? primaryColor : Colors.grey,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
+                  elevation: 2,
                 ),
                 child: const Text(
                   'Continue',
@@ -83,13 +155,19 @@ class _InvitationCodeEntryState extends State<InvitationCodeEntry> {
                 ),
               ),
             ),
+
             const SizedBox(height: 20),
-            TextButton(
-              onPressed: () {
-                // Navigate back to home
-                Navigator.pop(context);
-              },
-              child: const Text('I don\'t have a code'),
+
+            Center(
+              child: TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                },
+                child: Text(
+                  "I don't have a code",
+                  style: TextStyle(fontSize: 16, color: primaryColor),
+                ),
+              ),
             ),
           ],
         ),
@@ -97,12 +175,49 @@ class _InvitationCodeEntryState extends State<InvitationCodeEntry> {
     );
   }
 
-  void _validateInvitationCode(String code) {
-    // Navigate to AcceptInvitationScreen with the code
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AcceptInvitationScreen(invitationId: code),
+  Widget _buildDigitField(int index) {
+    return SizedBox(
+      width: 48,
+      child: Column(
+        children: [
+          // Text field
+          Container(
+            height: 50, // Fixed height for text field area
+            child: TextField(
+              controller: _controllers[index],
+              focusNode: _focusNodes[index],
+              keyboardType: TextInputType.text,
+              textAlign: TextAlign.center,
+              maxLength: 1,
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: primaryColor,
+                letterSpacing: 0,
+              ),
+              decoration: InputDecoration(
+                counterText: '',
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+              ),
+              onChanged: (value) => _onDigitChanged(value, index),
+              onTap: () {
+                // Select all text when tapped
+                _controllers[index].selection = TextSelection(
+                  baseOffset: 0,
+                  extentOffset: _controllers[index].text.length,
+                );
+              },
+            ),
+          ),
+
+          // Bottom horizontal line (fixed color)
+          Container(
+            height: 3,
+            width: 48,
+            color: primaryColor, // Fixed color Color(0xFF2E96B2)
+          ),
+        ],
       ),
     );
   }
