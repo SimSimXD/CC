@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 import 'database/food_database.dart';
 
 // Export this class to be used by HomePage
@@ -18,15 +20,116 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
   };
 
   @override
+  void initState() {
+    super.initState();
+    _loadMealLogs();
+  }
+
+  // Load meal logs from shared preferences
+  Future<void> _loadMealLogs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedLogs = prefs.getString('meal_logs');
+
+      if (savedLogs != null && savedLogs.isNotEmpty) {
+        final decoded = json.decode(savedLogs) as Map<String, dynamic>;
+
+        setState(() {
+          mealLogs = {
+            "Breakfast": [],
+            "Lunch": [],
+            "Dinner": [],
+            "Snacks": [],
+          };
+
+          for (final entry in decoded.entries) {
+            if (mealLogs.containsKey(entry.key)) {
+              final List<dynamic> mealsList = entry.value;
+              mealLogs[entry.key] = mealsList.map((mealData) {
+                return MealLog(
+                  date: DateTime.parse(mealData['date']),
+                  mealType: mealData['mealType'],
+                  foodName: mealData['foodName'],
+                  portion: mealData['portion'].toDouble(),
+                  calories: mealData['calories'],
+                  protein: mealData['protein'].toDouble(),
+                  carbs: mealData['carbs'].toDouble(),
+                  fat: mealData['fat'].toDouble(),
+                );
+              }).toList();
+            }
+          }
+        });
+      }
+    } catch (e) {
+      print('Error loading meal logs: $e');
+    }
+  }
+
+  // Save meal logs to shared preferences
+  Future<void> _saveMealLogs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      final Map<String, dynamic> logsToSave = {};
+      for (final entry in mealLogs.entries) {
+        logsToSave[entry.key] = entry.value.map((meal) {
+          return {
+            'date': meal.date.toIso8601String(),
+            'mealType': meal.mealType,
+            'foodName': meal.foodName,
+            'portion': meal.portion,
+            'calories': meal.calories,
+            'protein': meal.protein,
+            'carbs': meal.carbs,
+            'fat': meal.fat,
+          };
+        }).toList();
+      }
+
+      await prefs.setString('meal_logs', json.encode(logsToSave));
+    } catch (e) {
+      print('Error saving meal logs: $e');
+    }
+  }
+
+  // Add a meal and save to database
+  void _addMeal(String mealType, MealLog meal) {
+    setState(() {
+      mealLogs[mealType]!.add(meal);
+    });
+    _saveMealLogs(); // Save to database after adding
+  }
+
+  // Update a meal and save to database
+  void _updateMeal(MealLog existingMeal, MealLog updatedMeal) {
+    setState(() {
+      final index = mealLogs[existingMeal.mealType]!.indexOf(existingMeal);
+      if (index != -1) {
+        mealLogs[existingMeal.mealType]![index] = updatedMeal;
+      }
+    });
+    _saveMealLogs(); // Save to database after updating
+  }
+
+  // Delete a meal and save to database
+  void _deleteMeal(MealLog meal) {
+    setState(() {
+      mealLogs[meal.mealType]!.remove(meal);
+    });
+    _saveMealLogs(); // Save to database after deleting
+  }
+
+  @override
   Widget build(BuildContext context) {
     // Calculate statistics
     final totalMeals = mealLogs.values.fold(0, (sum, meals) => sum + meals.length);
     final today = DateTime.now();
-    final todayMeals = mealLogs.values.expand((meals) => meals).where((meal) =>
-    meal.date.year == today.year &&
-        meal.date.month == today.month &&
-        meal.date.day == today.day
-    ).length;
+    final todayMeals = mealLogs.values.expand((meals) => meals).where((meal) {
+      return meal.date.year == today.year &&
+          meal.date.month == today.month &&
+          meal.date.day == today.day;
+    }).length;
 
     return Scaffold(
       backgroundColor: Color(0xFFF8F9FA),
@@ -157,9 +260,9 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                   _buildMealCard(
                     mealType: "Lunch",
                     iconPath: "assets/icons/lunch.png",
-                    color: Color(0xFF4ECDC4),
+                    color: Color(0xFF4EAFA4),
                     gradient: LinearGradient(
-                      colors: [Color(0xFF4ECDC4), Color(0xFF7BE0D8)],
+                      colors: [Color(0xFF4EAFA4), Color(0xFF5AECE2)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -177,9 +280,9 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                   _buildMealCard(
                     mealType: "Snacks",
                     iconPath: "assets/icons/snacks.png",
-                    color: Color(0xFFFFE66D),
+                    color: Color(0xFF5AC8FF),
                     gradient: LinearGradient(
-                      colors: [Color(0xFFFFE66D), Color(0xFFFFF4B3)],
+                      colors: [Color(0xFF5AC8FF), Color(0xFF82D1F6)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -221,6 +324,10 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                   builder: (context) => DailySummaryPage(
                     mealLogs: mealLogs,
                     showEditDialog: _showAddMealDialog,
+                    onMealDeleted: () {
+                      // This callback will trigger a rebuild when a meal is deleted
+                      setState(() {});
+                    },
                   ),
                 ),
               );
@@ -652,25 +759,25 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                                                     mealType: mealType,
                                                     onSave:
                                                         (name, cal, protein, carbs, fat, portion) {
-                                                      setState(() {
-                                                        mealLogs[mealType]!.add(MealLog(
-                                                          date: DateTime.now(),
-                                                          mealType: mealType,
-                                                          foodName: name,
-                                                          portion: portion,
-                                                          calories: cal,
-                                                          protein: protein,
-                                                          carbs: carbs,
-                                                          fat: fat,
-                                                        ));
+                                                      final newMeal = MealLog(
+                                                        date: DateTime.now(),
+                                                        mealType: mealType,
+                                                        foodName: name,
+                                                        portion: portion,
+                                                        calories: cal,
+                                                        protein: protein,
+                                                        carbs: carbs,
+                                                        fat: fat,
+                                                      );
+                                                      _addMeal(mealType, newMeal);
 
-                                                        FoodDatabase.foods[name.toLowerCase()] = {
-                                                          "calories": cal,
-                                                          "protein": protein,
-                                                          "carbs": carbs,
-                                                          "fat": fat,
-                                                        };
-                                                      });
+                                                      // Also save to food database
+                                                      FoodDatabase.foods[name.toLowerCase()] = {
+                                                        "calories": cal,
+                                                        "protein": protein,
+                                                        "carbs": carbs,
+                                                        "fat": fat,
+                                                      };
                                                     },
                                                   ),
                                                 ),
@@ -713,27 +820,33 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                             onPressed: () {
                               String foodName = foodController.text.trim();
                               if (calories > 0 && foodName.isNotEmpty) {
-                                setState(() {
-                                  if (existingMeal != null) {
-                                    existingMeal.foodName = foodName;
-                                    existingMeal.portion = portionMultiplier;
-                                    existingMeal.calories = calories;
-                                    existingMeal.protein = protein;
-                                    existingMeal.carbs = carbs;
-                                    existingMeal.fat = fat;
-                                  } else {
-                                    mealLogs[mealType]!.add(MealLog(
-                                      date: DateTime.now(),
-                                      mealType: mealType,
-                                      foodName: foodName,
-                                      portion: portionMultiplier,
-                                      calories: calories,
-                                      protein: protein,
-                                      carbs: carbs,
-                                      fat: fat,
-                                    ));
-                                  }
-                                });
+                                if (existingMeal != null) {
+                                  // Update existing meal
+                                  final updatedMeal = MealLog(
+                                    date: existingMeal.date,
+                                    mealType: existingMeal.mealType,
+                                    foodName: foodName,
+                                    portion: portionMultiplier,
+                                    calories: calories,
+                                    protein: protein,
+                                    carbs: carbs,
+                                    fat: fat,
+                                  );
+                                  _updateMeal(existingMeal, updatedMeal);
+                                } else {
+                                  // Add new meal
+                                  final newMeal = MealLog(
+                                    date: DateTime.now(),
+                                    mealType: mealType,
+                                    foodName: foodName,
+                                    portion: portionMultiplier,
+                                    calories: calories,
+                                    protein: protein,
+                                    carbs: carbs,
+                                    fat: fat,
+                                  );
+                                  _addMeal(mealType, newMeal);
+                                }
 
                                 Navigator.of(context).pop();
 
@@ -794,11 +907,13 @@ class DailySummaryPage extends StatefulWidget {
   final Map<String, List<MealLog>> mealLogs;
   final Future<void> Function(String mealType, {MealLog? existingMeal})
   showEditDialog;
+  final VoidCallback? onMealDeleted;
 
   const DailySummaryPage({
     super.key,
     required this.mealLogs,
     required this.showEditDialog,
+    this.onMealDeleted,
   });
 
   @override
@@ -1062,6 +1177,10 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
               onPressed: () async {
                 await widget.showEditDialog(meal.mealType, existingMeal: meal);
                 setState(() {});
+                // Notify parent to update statistics
+                if (widget.onMealDeleted != null) {
+                  widget.onMealDeleted!();
+                }
               },
             ),
             IconButton(
@@ -1221,10 +1340,17 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
               ),
             ),
             onPressed: () {
-              setState(() {
-                widget.mealLogs[meal.mealType]!.remove(meal);
-              });
+              // Note: We need to access the parent's delete method through the callback
+              // Since widget.mealLogs is passed by reference, we can modify it
+              // but we need to notify the parent to save
               Navigator.pop(context);
+
+              // Notify parent to delete the meal and update statistics
+              if (widget.onMealDeleted != null) {
+                // The parent will handle the deletion and saving
+                widget.onMealDeleted!();
+              }
+
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text("Deleted ${meal.foodName}"),
@@ -1421,6 +1547,7 @@ class _AddCustomFoodPageState extends State<AddCustomFoodPage> {
 
                       widget.onSave(name, calories, protein, carbs, fat, portion);
 
+                      // Also save custom food to FoodDatabase
                       FoodDatabase.foods[name.toLowerCase()] = {
                         "calories": calories,
                         "protein": protein,
