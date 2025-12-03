@@ -1165,87 +1165,217 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
       Map<String, List<MealLog>> mealsByDate) {
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: sortedDates.map((dateStr) {
-        final meals = mealsByDate[dateStr]!;
+      children: [
+        ...sortedDates.map((dateStr) {
+          final meals = mealsByDate[dateStr]!;
 
-        // Calculate totals
-        double totalCalories = 0;
-        double totalProtein = 0;
-        double totalCarbs = 0;
-        double totalFat = 0;
+          // Calculate totals
+          double totalCalories = 0;
+          double totalProtein = 0;
+          double totalCarbs = 0;
+          double totalFat = 0;
 
-        for (var meal in meals) {
-          totalCalories += meal.calories;
-          totalProtein += meal.protein;
-          totalCarbs += meal.carbs;
-          totalFat += meal.fat;
-        }
+          for (var meal in meals) {
+            totalCalories += meal.calories;
+            totalProtein += meal.protein;
+            totalCarbs += meal.carbs;
+            totalFat += meal.fat;
+          }
 
-        // Group meals by meal type
-        final mealsByType = <String, List<MealLog>>{};
-        for (var meal in meals) {
-          mealsByType[meal.mealType] = mealsByType[meal.mealType] ?? [];
-          mealsByType[meal.mealType]!.add(meal);
-        }
+          // Group meals by meal type
+          final mealsByType = <String, List<MealLog>>{};
+          for (var meal in meals) {
+            mealsByType[meal.mealType] = mealsByType[meal.mealType] ?? [];
+            mealsByType[meal.mealType]!.add(meal);
+          }
 
-        return Container(
-          margin: const EdgeInsets.only(bottom: 16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.05),
-                blurRadius: 15,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: ExpansionTile(
-            tilePadding: const EdgeInsets.symmetric(
-                horizontal: 20, vertical: 12),
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _formatDate(dateStr),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF2E96B2),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _buildNutritionRow(
-                  calories: totalCalories.toInt(),
-                  protein: totalProtein,
-                  carbs: totalCarbs,
-                  fat: totalFat,
+          return Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 15,
+                  offset: Offset(0, 4),
                 ),
               ],
             ),
+            child: ExpansionTile(
+              tilePadding: const EdgeInsets.symmetric(
+                  horizontal: 20, vertical: 12),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _formatDate(dateStr),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2E96B2),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _buildNutritionRow(
+                    calories: totalCalories.toInt(),
+                    protein: totalProtein,
+                    carbs: totalCarbs,
+                    fat: totalFat,
+                  ),
+                ],
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 8),
+                  child: Column(
+                    children: [
+                      // Meal type sections
+                      for (final mealType in [
+                        "Breakfast",
+                        "Lunch",
+                        "Dinner",
+                        "Snacks"
+                      ])
+                        if (mealsByType.containsKey(mealType))
+                          _buildMealTypeSection(mealType, mealsByType[mealType]!),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+        // Nutrition Legend Card - MOVED TO BOTTOM
+        SizedBox(height: 16),
+        _buildNutritionLegend(),
+        SizedBox(height: 8), // Add some bottom padding
+      ],
+    );
+  }
+
+  // Nutrition Legend Card
+  Widget _buildNutritionLegend() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 15,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 8),
-                child: Column(
-                  children: [
-                    // Meal type sections
-                    for (final mealType in [
-                      "Breakfast",
-                      "Lunch",
-                      "Dinner",
-                      "Snacks"
-                    ])
-                      if (mealsByType.containsKey(mealType))
-                        _buildMealTypeSection(mealType, mealsByType[mealType]!),
-                  ],
+              Icon(
+                Icons.info_outline_rounded,
+                color: Color(0xFF2E96B2),
+                size: 20,
+              ),
+              SizedBox(width: 8),
+              Text(
+                "Nutrition Legend",
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2E96B2),
                 ),
               ),
             ],
           ),
-        );
-      }).toList(),
+          SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              _buildLegendItem("🔥", "Calories", "Energy from food"),
+              _buildLegendItem("🥩", "Protein", "Builds & repairs tissues"),
+              _buildLegendItem("🍚", "Carbs", "Main energy source"),
+              _buildLegendItem("🥑", "Fats", "Stored energy & vitamins"),
+            ],
+          ),
+          SizedBox(height: 8),
+          Divider(color: Colors.grey.shade300),
+          SizedBox(height: 8),
+          Text(
+            "Portion Sizes:",
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey[700],
+            ),
+          ),
+          SizedBox(height: 4),
+          Wrap(
+            spacing: 12,
+            children: [
+              Chip(
+                label: Text("Small = 0.5x"),
+                backgroundColor: Color(0xFFE8F5E8),
+                labelStyle: TextStyle(fontSize: 12),
+              ),
+              Chip(
+                label: Text("Medium = 1x"),
+                backgroundColor: Color(0xFFE3F2FD),
+                labelStyle: TextStyle(fontSize: 12),
+              ),
+              Chip(
+                label: Text("Large = 1.5x"),
+                backgroundColor: Color(0xFFF3E5F5),
+                labelStyle: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegendItem(String emoji, String title, String description) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                emoji,
+                style: TextStyle(fontSize: 18),
+              ),
+              SizedBox(width: 6),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 2),
+          Text(
+            description,
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.grey[600],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
