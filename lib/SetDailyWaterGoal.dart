@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class SetDailyWaterGoal extends StatefulWidget {
   final int currentGoal;
@@ -19,6 +21,10 @@ class _SetDailyWaterGoalState extends State<SetDailyWaterGoal> {
   late int selectedGoal;
   bool isCustom = false;
   final TextEditingController _customController = TextEditingController();
+
+  // Firebase instances
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   @override
   void initState() {
@@ -325,7 +331,7 @@ class _SetDailyWaterGoalState extends State<SetDailyWaterGoal> {
     );
   }
 
-  void _saveGoal() {
+  Future<void> _saveGoal() async {
     // Validate custom input
     if (isCustom && _customController.text.isEmpty) {
       _showErrorDialog("Please enter a number of glasses");
@@ -345,27 +351,67 @@ class _SetDailyWaterGoalState extends State<SetDailyWaterGoal> {
       }
     }
 
-    // Save the goal
-    widget.onGoalUpdated(selectedGoal);
+    try {
+      // Get current user
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        _showErrorDialog("No user logged in. Please log in to save your goal.");
+        return;
+      }
 
-    // Show success message
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          "✅ Daily goal updated to ${selectedGoal ~/ glassSize} glasses",
-          style: TextStyle(fontSize: 16),
+      // Show loading indicator
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => Center(
+          child: CircularProgressIndicator(
+            color: Color(0xFF2E96B2),
+          ),
         ),
-        backgroundColor: Colors.green,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        duration: Duration(seconds: 3),
-      ),
-    );
+      );
 
-    // Navigate back
-    Navigator.pop(context);
+      // Save to Firebase
+      await _firestore.collection('users').doc(user.uid).set({
+        'dailyWaterGoal': selectedGoal,
+        'lastUpdated': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      print("Daily goal saved to Firebase: $selectedGoal ml");
+
+      // Close loading dialog
+      Navigator.pop(context);
+
+      // Update the parent widget
+      widget.onGoalUpdated(selectedGoal);
+
+      // Show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            "✅ Daily goal updated to ${selectedGoal ~/ glassSize} glasses",
+            style: TextStyle(fontSize: 16),
+          ),
+          backgroundColor: Colors.green,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          duration: Duration(seconds: 3),
+        ),
+      );
+
+      // Navigate back
+      Navigator.pop(context);
+
+    } catch (e) {
+      // Close loading dialog if it's still showing
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
+
+      print('Error saving goal to Firebase: $e');
+      _showErrorDialog("Failed to save goal. Please try again.");
+    }
   }
 
   void _showErrorDialog(String message) {

@@ -1,5 +1,8 @@
 import 'package:care_companion/SetDailyWaterGoal.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
 
 class HydrationTrackerPage extends StatefulWidget {
   const HydrationTrackerPage({super.key});
@@ -14,29 +17,160 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
   final int glassSize = 250; // standard glass size in ml
   bool _showCelebration = false;
 
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
   @override
   void initState() {
     super.initState();
-    _checkAndResetAtMidnight();
+    _loadHydrationData();
   }
 
-  void _checkAndResetAtMidnight() {
-    final now = DateTime.now();
-    final lastReset = DateTime(now.year, now.month, now.day);
+  @override
+  void dispose() {
+    super.dispose();
+  }
 
+  // Load hydration data from Firebase
+  Future<void> _loadHydrationData() async {
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        print("No user logged in");
+        return;
+      }
+
+      // Get user's daily goal
+      final userDoc = await _firestore.collection('users').doc(user.uid).get();
+      if (userDoc.exists && userDoc.data()!.containsKey('dailyWaterGoal')) {
+        setState(() {
+          dailyGoal = userDoc.data()!['dailyWaterGoal'] as int;
+        });
+      }
+
+      // Get today's hydration log
+      final today = DateTime.now();
+      final todayStr = DateFormat('yyyy-MM-dd').format(today);
+
+      final hydrationDoc = await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('hydrationLogs')
+          .doc(todayStr)
+          .get();
+
+      if (hydrationDoc.exists) {
+        final data = hydrationDoc.data()!;
+        final lastUpdated = (data['lastUpdated'] as Timestamp).toDate();
+
+        // Check if we need to reset (if last update was before today)
+        if (_isDifferentDay(lastUpdated, today)) {
+          print("Day changed, resetting hydration...");
+          // Reset for new day
+          await _resetHydrationForNewDay();
+        } else {
+          setState(() {
+            currentIntake = data['intake'] as int;
+            _showCelebration = data['goalReached'] as bool? ?? false;
+          });
+          print("Loaded hydration data: $currentIntake ml");
+        }
+      } else {
+        // No log for today, create one
+        print("No hydration log for today, creating new...");
+        await _saveHydrationToFirebase();
+      }
+    } catch (e) {
+      print('Error loading hydration data: $e');
+    }
+  }
+
+  // Helper method to check if two dates are different days
+  bool _isDifferentDay(DateTime date1, DateTime date2) {
+    return date1.year != date2.year ||
+        date1.month != date2.month ||
+        date1.day != date2.day;
+  }
+
+  // Save hydration data to Firebase
+  Future<void> _saveHydrationToFirebase({bool goalReached = false}) async {
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        throw Exception("No user logged in");
+      }
+
+      final today = DateTime.now();
+      final todayStr = DateFormat('yyyy-MM-dd').format(today);
+
+      final hydrationData = {
+        'userId': user.uid,
+        'date': todayStr,
+        'intake': currentIntake,
+        'dailyGoal': dailyGoal,
+        'goalReached': goalReached || currentIntake >= dailyGoal,
+        'lastUpdated': Timestamp.now(),
+        'createdAt': FieldValue.serverTimestamp(),
+      };
+
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('hydrationLogs')
+          .doc(todayStr)
+          .set(hydrationData, SetOptions(merge: true));
+
+      print("Hydration saved to Firebase: $currentIntake ml");
+    } catch (e) {
+      print('Error saving hydration to Firebase: $e');
+      rethrow;
+    }
+  }
+
+  // Save daily goal to Firebase
+  Future<void> _saveDailyGoalToFirebase(int newGoal) async {
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        throw Exception("No user logged in");
+      }
+
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .update({
+        'dailyWaterGoal': newGoal,
+        'lastUpdated': FieldValue.serverTimestamp(),
+      });
+
+      print("Daily goal saved to Firebase: $newGoal ml");
+    } catch (e) {
+      print('Error saving daily goal to Firebase: $e');
+      rethrow;
+    }
+  }
+
+  // Reset hydration for new day
+  Future<void> _resetHydrationForNewDay() async {
     setState(() {
-      currentIntake = 0; // Reset to 0
+      currentIntake = 0;
       _showCelebration = false;
     });
+
+    await _saveHydrationToFirebase();
+    print("Hydration reset for new day");
   }
 
-  void _addWater(int amount) {
+  void _addWater(int amount) async {
     final newIntake = currentIntake + amount;
     final reachedGoal = newIntake >= dailyGoal && currentIntake < dailyGoal;
 
     setState(() {
       currentIntake = newIntake;
     });
+
+    // Save to Firebase
+    await _saveHydrationToFirebase(goalReached: reachedGoal);
 
     if (reachedGoal) {
       setState(() {
@@ -163,11 +297,15 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
                                     MaterialPageRoute(
                                       builder: (context) => SetDailyWaterGoal(
                                         currentGoal: dailyGoal,
-                                        onGoalUpdated: (newGoal) {
+                                        onGoalUpdated: (newGoal) async {
                                           setState(() {
                                             dailyGoal = newGoal;
                                             _showCelebration = false;
                                           });
+                                          // Save new goal to Firebase
+                                          await _saveDailyGoalToFirebase(newGoal);
+                                          // Update current hydration log with new goal
+                                          await _saveHydrationToFirebase();
                                         },
                                       ),
                                     ),
@@ -946,11 +1084,13 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            onPressed: () {
+            onPressed: () async {
               setState(() {
                 currentIntake = 0;
                 _showCelebration = false;
               });
+              // Save reset to Firebase
+              await _saveHydrationToFirebase();
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
