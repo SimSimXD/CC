@@ -916,21 +916,21 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
                       const SizedBox(height: 24),
                       // Action buttons
                       _notificationActionButton(
-                        label: "✓ Taken",
+                        label: "Taken",
                         icon: Icons.check_circle,
                         color: _primary,
                         onTap: () => _handleTaken(context, data),
                       ),
                       const SizedBox(height: 12),
                       _notificationActionButton(
-                        label: "◷ Snooze",
+                        label: "Snooze",
                         icon: Icons.schedule,
                         color: Colors.orangeAccent,
                         onTap: () => _handleSnooze(context, data),
                       ),
                       const SizedBox(height: 12),
                       _notificationActionButton(
-                        label: "✕ Skip",
+                        label: "Skip",
                         icon: Icons.close,
                         color: Colors.grey.shade600,
                         onTap: () => _handleSkip(context, data),
