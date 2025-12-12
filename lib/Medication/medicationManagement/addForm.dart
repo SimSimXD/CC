@@ -4,8 +4,15 @@ import '../medicationModel.dart';
 
 class MedFormPage extends StatefulWidget {
   final Medication medication;
+  final String? preSelectedForm; // Form from database (if any)
+  final List<String>? availableForms; // Available forms from database
 
-  const MedFormPage({super.key, required this.medication}); // <- require it
+  const MedFormPage({
+    super.key,
+    required this.medication,
+    this.preSelectedForm,
+    this.availableForms,
+  });
 
   @override
   State<MedFormPage> createState() => _MedFormPageState();
@@ -15,19 +22,47 @@ class _MedFormPageState extends State<MedFormPage> {
   final TextEditingController searchCtrl = TextEditingController();
 
   // Original list of forms
-  List<String> forms = ['Pill', 'Injection', 'Solution (fluid)', 'Syrup', 'Tablet'];
+  List<String> baseForms = ['Pill', 'Injection', 'Solution (fluid)', 'Syrup', 'Tablet'];
+
+  // Combined forms: base + database forms (if any)
+  List<String> get allForms {
+    final forms = List<String>.from(baseForms);
+
+    // Add forms from database if available
+    if (widget.availableForms != null) {
+      for (var form in widget.availableForms!) {
+        if (!forms.contains(form)) {
+          forms.add(form);
+        }
+      }
+    }
+
+    return forms;
+  }
+
   List<String> filteredForms = [];
+  String? _selectedForm;
+  bool _isManualEntry = false;
 
   @override
   void initState() {
     super.initState();
-    filteredForms = List.from(forms);
+
+    // Check if this is manual entry (no database forms)
+    _isManualEntry = widget.availableForms == null || widget.availableForms!.isEmpty;
+
+    // Set initial selected form
+    if (widget.preSelectedForm != null && widget.preSelectedForm!.isNotEmpty) {
+      _selectedForm = widget.preSelectedForm;
+    }
+
+    filteredForms = List.from(allForms);
 
     // Listen to search changes
     searchCtrl.addListener(() {
       final query = searchCtrl.text.toLowerCase();
       setState(() {
-        filteredForms = forms
+        filteredForms = allForms
             .where((form) => form.toLowerCase().contains(query))
             .toList();
       });
@@ -36,10 +71,11 @@ class _MedFormPageState extends State<MedFormPage> {
 
   // Add new form and show success message
   void _addNewForm(String newForm) {
-    if (newForm.isNotEmpty && !forms.contains(newForm)) {
+    if (newForm.isNotEmpty && !allForms.contains(newForm)) {
       setState(() {
-        forms.add(newForm);
-        filteredForms = List.from(forms);
+        baseForms.add(newForm);
+        filteredForms = List.from(allForms);
+        _selectedForm = newForm;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -49,14 +85,26 @@ class _MedFormPageState extends State<MedFormPage> {
           backgroundColor: Colors.green,
         ),
       );
-
-      Future.delayed(const Duration(seconds: 2), () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => MedCategoryPage(medication: widget.medication)),
-        );
-      });
     }
+  }
+
+  // Navigate to next page with selected form
+  void _navigateToNextPage(String selectedForm) {
+    // Update medication with selected form
+    widget.medication.dosageForm = selectedForm;
+
+    // Navigate to MedCategoryPage
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MedCategoryPage(
+          medication: widget.medication, // Use widget.medication, not medication
+          suggestedCategory: widget.medication.categories.isNotEmpty
+              ? widget.medication.categories.first
+              : null,
+        ),
+      ),
+    );
   }
 
   // Build list with matching icons
@@ -88,16 +136,50 @@ class _MedFormPageState extends State<MedFormPage> {
         final form = filteredForms[index];
         final icon = formIcons[form] ?? Icons.medical_services_outlined;
 
+        // Check if this form is from database
+        final isFromDatabase = widget.availableForms?.contains(form) ?? false;
+        final isAutoSelected = widget.preSelectedForm == form;
+
         return Column(
           children: [
             ListTile(
-              leading: Icon(icon, color: Colors.grey),
-              title: Text(form),
+              leading: Icon(
+                icon,
+                color: isAutoSelected ? Color(0xFF2E96B2) : Colors.grey,
+                size: isAutoSelected ? 28 : 24,
+              ),
+              title: Row(
+                children: [
+                  Text(
+                    form,
+                    style: TextStyle(
+                      fontWeight: isAutoSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isAutoSelected ? Color(0xFF2E96B2) : Colors.black,
+                    ),
+                  ),
+                  SizedBox(width: 8),
+                  if (isAutoSelected)
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.green[50],
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        'Auto-filled',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: Colors.green[700],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              trailing: isAutoSelected
+                  ? Icon(Icons.check, color: Color(0xFF2E96B2))
+                  : null,
               onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => MedCategoryPage(medication: widget.medication)),
-                );
+                _navigateToNextPage(form);
               },
             ),
             Divider(
@@ -157,7 +239,7 @@ class _MedFormPageState extends State<MedFormPage> {
                             ),
                           ),
                           const Spacer(),
-                           Text(
+                          Text(
                             widget.medication.name,
                             style: TextStyle(
                               color: Colors.white,
@@ -168,13 +250,23 @@ class _MedFormPageState extends State<MedFormPage> {
                           const Spacer(flex: 2),
                         ],
                       ),
-                      const SizedBox(height: 45),
-                      const Text(
+                      const SizedBox(height: 20),
+                      Text(
                         "What Form is this Med?",
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        widget.preSelectedForm != null
+                            ? "Select form or choose a different one"
+                            : "Select form for your medication",
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.8),
+                          fontSize: 14,
                         ),
                       ),
                     ],
@@ -214,17 +306,33 @@ class _MedFormPageState extends State<MedFormPage> {
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.search),
+                                  Icon(
+                                    Icons.search,
+                                    color: _isManualEntry ? Colors.grey : Color(0xFF2E96B2),
+                                  ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: TextField(
                                       controller: searchCtrl,
-                                      decoration: const InputDecoration(
-                                        hintText: "Search or Add Med Form",
+                                      decoration: InputDecoration(
+                                        hintText: _isManualEntry
+                                            ? "Search form..."
+                                            : "Search or add custom form",
                                         border: InputBorder.none,
+                                        hintStyle: TextStyle(color: Colors.grey[500]),
                                       ),
                                     ),
                                   ),
+                                  if (searchCtrl.text.isNotEmpty)
+                                    IconButton(
+                                      onPressed: () {
+                                        searchCtrl.clear();
+                                        setState(() {
+                                          filteredForms = List.from(allForms);
+                                        });
+                                      },
+                                      icon: Icon(Icons.clear, size: 20, color: Colors.grey[500]),
+                                    ),
                                 ],
                               ),
                             ),

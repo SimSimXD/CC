@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../home.dart';
-import '../services/firebase_service.dart' as firebaseService;
+import '../services/firebase_service.dart';
 import 'medicationDetails.dart';
 import 'medicationManagement/addName.dart';
 import 'medicationModel.dart';
@@ -28,7 +28,7 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
   Future<void> _loadMedications() async {
     setState(() => _isLoading = true);
     try {
-      final medications = await firebaseService.getMedicationsFromFirebase();
+      final medications = await FirebaseService.getMedicationsFromFirebase();
       setState(() {
         _medications = medications;
         _isLoading = false;
