@@ -1,0 +1,166 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Model for medication reminders with all required fields
+class Reminder {
+  String id;
+  String name;
+  String dosage;
+  String type; // Pill, Liquid, Injection, etc.
+  List<String> times; // List of times like ["08:00 AM", "09:00 PM"]
+  String frequency; // Daily, Weekly, Monthly, Specific Days
+  List<int>? specificDays; // For "Specific Days" frequency (0=Sunday, 6=Saturday)
+  DateTime startDate;
+  DateTime? endDate;
+  bool isCritical;
+  bool isActive;
+  String? notes;
+  DateTime createdAt;
+  DateTime updatedAt;
+
+  Reminder({
+    required this.id,
+    required this.name,
+    required this.dosage,
+    required this.type,
+    required this.times,
+    required this.frequency,
+    this.specificDays,
+    required this.startDate,
+    this.endDate,
+    this.isCritical = false,
+    this.isActive = true,
+    this.notes,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'name': name,
+      'dosage': dosage,
+      'type': type,
+      'times': times,
+      'frequency': frequency,
+      'specificDays': specificDays,
+      'startDate': Timestamp.fromDate(startDate),
+      'endDate': endDate != null ? Timestamp.fromDate(endDate!) : null,
+      'isCritical': isCritical,
+      'isActive': isActive,
+      'notes': notes,
+      'createdAt': Timestamp.fromDate(createdAt),
+      'updatedAt': Timestamp.fromDate(updatedAt),
+    };
+  }
+
+  factory Reminder.fromMap(Map<String, dynamic> map, String docId) {
+    return Reminder(
+      id: docId,
+      name: map['name'] ?? '',
+      dosage: map['dosage'] ?? '',
+      type: map['type'] ?? 'Pill',
+      times: List<String>.from(map['times'] ?? []),
+      frequency: map['frequency'] ?? 'Daily',
+      specificDays: map['specificDays'] != null
+          ? List<int>.from(map['specificDays'])
+          : null,
+      startDate: (map['startDate'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      endDate: (map['endDate'] as Timestamp?)?.toDate(),
+      isCritical: map['isCritical'] ?? false,
+      isActive: map['isActive'] ?? true,
+      notes: map['notes'],
+      createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      updatedAt: (map['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    );
+  }
+}
+
+/// Model for adherence log entries
+class AdherenceLog {
+  String id;
+  String reminderId;
+  String reminderName;
+  DateTime scheduledTime;
+  DateTime? actualTime;
+  String status; // Taken, Skipped, Missed
+  String? skipReason;
+  String? notes;
+  DateTime createdAt;
+
+  AdherenceLog({
+    required this.id,
+    required this.reminderId,
+    required this.reminderName,
+    required this.scheduledTime,
+    this.actualTime,
+    required this.status,
+    this.skipReason,
+    this.notes,
+    required this.createdAt,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'reminderId': reminderId,
+      'reminderName': reminderName,
+      'scheduledTime': Timestamp.fromDate(scheduledTime),
+      'actualTime': actualTime != null ? Timestamp.fromDate(actualTime!) : null,
+      'status': status,
+      'skipReason': skipReason,
+      'notes': notes,
+      'createdAt': Timestamp.fromDate(createdAt),
+    };
+  }
+
+  factory AdherenceLog.fromMap(Map<String, dynamic> map, String docId) {
+    return AdherenceLog(
+      id: docId,
+      reminderId: map['reminderId'] ?? '',
+      reminderName: map['reminderName'] ?? '',
+      scheduledTime: (map['scheduledTime'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      actualTime: (map['actualTime'] as Timestamp?)?.toDate(),
+      status: map['status'] ?? 'Missed',
+      skipReason: map['skipReason'],
+      notes: map['notes'],
+      createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    );
+  }
+}
+
+/// Model for pending notifications that need acknowledgment
+class PendingNotification {
+  String reminderId;
+  String reminderName;
+  String dosage;
+  DateTime scheduledTime;
+  bool isCritical;
+  int notificationId;
+  DateTime createdAt;
+  int retryCount;
+
+  PendingNotification({
+    required this.reminderId,
+    required this.reminderName,
+    required this.dosage,
+    required this.scheduledTime,
+    required this.isCritical,
+    required this.notificationId,
+    required this.createdAt,
+    this.retryCount = 0,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'reminderId': reminderId,
+      'reminderName': reminderName,
+      'dosage': dosage,
+      'scheduledTime': Timestamp.fromDate(scheduledTime),
+      'isCritical': isCritical,
+      'notificationId': notificationId,
+      'createdAt': Timestamp.fromDate(createdAt),
+      'retryCount': retryCount,
+    };
+  }
+}
+

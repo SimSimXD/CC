@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'notification_service.dart';
+import 'notificationService.dart';
 
 /// Reminder module UI that mirrors the current system styling.
 class ReminderModulePage extends StatefulWidget {
@@ -388,7 +388,7 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
                 child: _secondaryButton(
                   label: active ? "Disable" : "Enable",
                   color: active ? Colors.grey : _primary,
-                  onTap: () {},
+                  onTap: () => _toggleReminder(reminder, !active),
                 ),
               ),
               const SizedBox(width: 10),
@@ -404,7 +404,7 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
                 child: _secondaryButton(
                   label: "Delete",
                   color: Colors.redAccent,
-                  onTap: () {},
+                  onTap: () => _confirmDelete(reminder, active),
                 ),
               ),
             ],
@@ -884,17 +884,18 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
                       Text(
                         data['time'] ?? '08:00 AM',
                         style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade800,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.grey.shade900,
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         data['medication'] ?? 'AliBaba',
                         style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.grey.shade700,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.grey.shade800,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -992,8 +993,8 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
   }
 
   Future<void> _handleTaken(BuildContext context, Map<String, dynamic> data) async {
-    Navigator.pop(context);
-    await _showTakenState(context);
+    Navigator.pop(context); // close notification sheet
+    await _showTakenState(context); // show overlay dialog
     // Log to history
     _addToHistory(data['medication'] ?? 'Unknown', 'Taken', '');
   }
@@ -1017,6 +1018,189 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
         'note': note,
       });
     });
+  }
+
+  void _toggleReminder(Map<String, dynamic> reminder, bool enable) {
+    setState(() {
+      if (enable) {
+        _inactiveReminders.removeWhere(
+              (r) => r['name'] == reminder['name'] && r['time'] == reminder['time'],
+        );
+        _activeReminders.add(reminder);
+      } else {
+        _activeReminders.removeWhere(
+              (r) => r['name'] == reminder['name'] && r['time'] == reminder['time'],
+        );
+        _inactiveReminders.add(reminder);
+      }
+    });
+
+    final action = enable ? "enabled" : "disabled";
+    _showInlineMessage(
+      context,
+      title: "Reminder $action",
+      message: "${reminder['name']} has been $action.",
+      color: enable ? _primary : Colors.grey.shade700,
+    );
+  }
+
+  Future<void> _confirmDelete(Map<String, dynamic> reminder, bool active) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.delete, color: Colors.red),
+              ),
+              const SizedBox(width: 12),
+              const Text("Delete Reminder"),
+            ],
+          ),
+          content: Text(
+            "Are you sure you want to delete ${reminder['name']}?",
+            style: TextStyle(color: Colors.grey.shade800),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text("Cancel"),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text("Delete"),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (result == true) {
+      setState(() {
+        if (active) {
+          _activeReminders.removeWhere(
+                (r) => r['name'] == reminder['name'] && r['time'] == reminder['time'],
+          );
+        } else {
+          _inactiveReminders.removeWhere(
+                (r) => r['name'] == reminder['name'] && r['time'] == reminder['time'],
+          );
+        }
+      });
+
+      _showInlineMessage(
+        context,
+        title: "Deleted",
+        message: "${reminder['name']} has been removed.",
+        color: Colors.redAccent,
+      );
+    }
+  }
+
+  Future<void> _showInlineMessage(
+      BuildContext context, {
+        required String title,
+        required String message,
+        required Color color,
+      }) async {
+    await showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                color: color.withOpacity(0.2),
+                blurRadius: 12,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.info, color: color),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 18,
+                                  color: Colors.grey.shade900,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              icon: const Icon(Icons.close, size: 20),
+                              color: Colors.grey.shade600,
+                              onPressed: () => Navigator.pop(context),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("OK"),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _scheduleNextReminder() async {
@@ -1047,7 +1231,6 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
   }
 
   Future<void> _showTakenState(BuildContext context) async {
-    Navigator.pop(context);
     await showDialog(
       context: context,
       barrierDismissible: true,
@@ -1062,16 +1245,19 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: const [
-              Icon(Icons.check_circle, color: Colors.white, size: 40),
+              Align(
+                alignment: Alignment.topRight,
+                child: Icon(Icons.check_circle, color: Colors.white, size: 40),
+              ),
               SizedBox(height: 12),
               Text(
                 "Logged Successfully",
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22),
               ),
-              SizedBox(height: 8),
+              SizedBox(height: 10),
               Text(
                 "Your response has been added!",
-                style: TextStyle(color: Colors.white70),
+                style: TextStyle(color: Colors.white70, fontSize: 16),
               ),
             ],
           ),
@@ -1085,110 +1271,116 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
 
     await showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) {
         return StatefulBuilder(
           builder: (context, setState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 20,
+                  right: 20,
+                  top: 20,
+                  bottom: bottomInset + 20,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            "Snooze Reminder",
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
                       const Text(
-                        "Snooze Reminder",
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                        "Remind me in:",
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(context),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [5, 10, 15, 20].map((m) {
+                          final isSelected = selectedMinutes == m;
+                          return GestureDetector(
+                            onTap: () => setState(() => selectedMinutes = m),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: isSelected ? Colors.orangeAccent : Colors.grey.shade100,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isSelected ? Colors.orangeAccent : Colors.grey.shade300,
+                                  width: isSelected ? 2 : 1,
+                                ),
+                              ),
+                              child: Text(
+                                "$m min",
+                                style: TextStyle(
+                                  color: isSelected ? Colors.white : Colors.grey.shade700,
+                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    "Remind me in:",
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [5, 10, 15, 20].map((m) {
-                      final isSelected = selectedMinutes == m;
-                      return GestureDetector(
-                        onTap: () => setState(() => selectedMinutes = m),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: isSelected ? Colors.orangeAccent : Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isSelected ? Colors.orangeAccent : Colors.grey.shade300,
-                              width: isSelected ? 2 : 1,
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.pop(context),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.grey.shade700,
+                                side: BorderSide(color: Colors.grey.shade300),
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text("Back"),
                             ),
                           ),
-                          child: Text(
-                            "$m min",
-                            style: TextStyle(
-                              color: isSelected ? Colors.white : Colors.grey.shade700,
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: selectedMinutes == null
+                                  ? null
+                                  : () {
+                                Navigator.pop(context);
+                                _handleSnoozeConfirm(selectedMinutes!, notificationData);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.orangeAccent,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text("Confirm"),
                             ),
                           ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.grey.shade700,
-                            side: BorderSide(color: Colors.grey.shade300),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text("Back"),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: selectedMinutes == null
-                              ? null
-                              : () {
-                            Navigator.pop(context);
-                            _handleSnoozeConfirm(selectedMinutes!, notificationData);
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.orangeAccent,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text("Confirm"),
-                        ),
+                        ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
             );
           },
@@ -1210,12 +1402,11 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
     );
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Reminder snoozed for $minutes minutes"),
-          backgroundColor: Colors.orangeAccent,
-          duration: const Duration(seconds: 2),
-        ),
+      await _showInlineMessage(
+        context,
+        title: "Snoozed",
+        message: "We'll remind you in $minutes minutes.",
+        color: Colors.orangeAccent,
       );
     }
   }
@@ -1225,6 +1416,7 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
 
     await showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -1240,102 +1432,107 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
 
         return StatefulBuilder(
           builder: (context, setState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 20,
+                  right: 20,
+                  top: 20,
+                  bottom: bottomInset + 20,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            "Skip Medication",
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
                       const Text(
-                        "Skip Medication",
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                        "Please Select a Skip Reason.",
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(context),
+                      const SizedBox(height: 16),
+                      ...reasons.map((reason) {
+                        final isSelected = selectedReason == reason;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isSelected ? _primary : Colors.grey.shade300,
+                              width: isSelected ? 2 : 1,
+                            ),
+                            color: isSelected ? _primary.withOpacity(0.1) : Colors.white,
+                          ),
+                          child: ListTile(
+                            title: Text(
+                              reason,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: isSelected ? _primary : Colors.grey.shade800,
+                              ),
+                            ),
+                            trailing: isSelected
+                                ? Icon(Icons.check_circle, color: _primary)
+                                : const Icon(Icons.chevron_right, color: Colors.grey),
+                            onTap: () => setState(() => selectedReason = reason),
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.pop(context),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.grey.shade700,
+                                side: BorderSide(color: Colors.grey.shade300),
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text("Back"),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: selectedReason == null
+                                  ? null
+                                  : () {
+                                Navigator.pop(context);
+                                _handleSkipConfirm(selectedReason!, notificationData);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _primary,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text("Confirm"),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    "Please Select a Skip Reason.",
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 16),
-                  ...reasons.map((reason) {
-                    final isSelected = selectedReason == reason;
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isSelected ? _primary : Colors.grey.shade300,
-                          width: isSelected ? 2 : 1,
-                        ),
-                        color: isSelected ? _primary.withOpacity(0.1) : Colors.white,
-                      ),
-                      child: ListTile(
-                        title: Text(
-                          reason,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: isSelected ? _primary : Colors.grey.shade800,
-                          ),
-                        ),
-                        trailing: isSelected
-                            ? Icon(Icons.check_circle, color: _primary)
-                            : const Icon(Icons.chevron_right, color: Colors.grey),
-                        onTap: () => setState(() => selectedReason = reason),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.grey.shade700,
-                            side: BorderSide(color: Colors.grey.shade300),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text("Back"),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: selectedReason == null
-                              ? null
-                              : () {
-                            Navigator.pop(context);
-                            _handleSkipConfirm(selectedReason!, notificationData);
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text("Confirm"),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             );
           },
@@ -1353,12 +1550,11 @@ class _ReminderModulePageState extends State<ReminderModulePage> {
     );
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Medication skipped: $reason"),
-          backgroundColor: Colors.grey.shade600,
-          duration: const Duration(seconds: 2),
-        ),
+      await _showInlineMessage(
+        context,
+        title: "Skipped",
+        message: "Reason: $reason",
+        color: Colors.grey.shade600,
       );
     }
   }
