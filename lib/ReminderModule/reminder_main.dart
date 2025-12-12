@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'notification_service.dart';
-import 'reminderModule.dart';
+import 'notificationService.dart';
+import 'reminderHome.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
