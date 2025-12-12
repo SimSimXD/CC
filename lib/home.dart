@@ -384,8 +384,6 @@ class _HomePageState extends State<HomePage> {
   }
 
   // ---------------- MEDICATION SCHEDULE ----------------
-  // ---------------- MEDICATION SCHEDULE ----------------
-  // ---------------- MEDICATION SCHEDULE ----------------
   Widget _medicationSchedule() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
