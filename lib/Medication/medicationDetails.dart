@@ -20,11 +20,70 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
   late Medication _medication;
   bool _isEditing = false;
 
+  // Add these lists for dropdowns
+  final List<String> frequencyOptions = [
+    'Once daily',
+    'Twice a day',
+    '3 times a day',
+    '4 times a day',
+    'Every 4 hours',
+    'Every 6 hours',
+    'Every 8 hours',
+    'Every 12 hours',
+    'Weekly',
+    'As needed',
+  ];
+
+  final List<String> mealTimingOptions = [
+    'Before meal',
+    'After meal',
+    'With meal',
+    'On empty stomach',
+    'Before bedtime',
+    'Anytime',
+  ];
+
+  final Map<String, String> formToDefaultUnit = {
+    'Tablet': 'tablet(s)',
+    'Pill': 'tablet(s)',
+    'Capsule': 'capsule(s)',
+    'Liquid': 'ml',
+    'Solution (fluid)': 'ml',
+    'Syrup': 'ml',
+    'Injection': 'ml',
+    'Drops': 'drops',
+    'Inhaler': 'puff(s)',
+    'Spray': 'spray(s)',
+    'Cream': 'application(s)',
+    'Ointment': 'application(s)',
+    'Powder': 'mg',
+    'Patch': 'patch',
+  };
+
+  final List<String> unitOptions = [
+    'tablet(s)',
+    'capsule(s)',
+    'ml',
+    'mg',
+    'drops',
+    'puff(s)',
+    'spray(s)',
+    'g',
+    'tsp',
+    'tbsp',
+    'units',
+    'inhalation(s)',
+    'application(s)',
+    'suppository',
+    'piece(s)',
+    'patch',
+    'sachet(s)',
+  ];
+
   @override
   void initState() {
     super.initState();
     _medication = widget.medication;
-    // If categories is null, initialize it as empty list
     if (_medication.categories == null) {
       _medication.categories = [];
     }
@@ -41,11 +100,30 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
           .collection('medications');
 
       final medMap = _medication.toMap();
+
+      // Convert dosage quantity based on unit type
+      final unit = _medication.dosageUnit.toLowerCase();
+      final isCountable = unit.contains('tablet') ||
+          unit.contains('capsule') ||
+          unit.contains('pill') ||
+          unit.contains('patch') ||
+          unit.contains('suppository') ||
+          unit.contains('piece') ||
+          unit.contains('puff') ||
+          unit.contains('spray');
+
+      if (isCountable && _medication.dosageQuantity == _medication.dosageQuantity.toInt()) {
+        // Store as integer for countable units with whole numbers
+        medMap['dosageQuantity'] = _medication.dosageQuantity.toInt();
+      } else {
+        // Store as double for measurable units or decimal countable units
+        medMap['dosageQuantity'] = _medication.dosageQuantity;
+      }
+
       medMap['intakeHistory'] = _medication.intakeHistory
           .map((dt) => Timestamp.fromDate(dt))
           .toList();
 
-      // Make sure categories is stored as array in Firestore
       medMap['categories'] = _medication.categories;
 
       await medsCollection.doc(_medication.id).update(medMap);
@@ -55,6 +133,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
       rethrow;
     }
   }
+
   Future<void> _updateStock(int newStock) async {
     setState(() {
       _medication.stock = newStock;
@@ -88,6 +167,212 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     });
   }
 
+  // Helper method to parse date from Firestore
+  DateTime? _parseDateFromFirestore(dynamic dateData) {
+    if (dateData == null) return null;
+
+    if (dateData is Timestamp) {
+      return dateData.toDate();
+    } else if (dateData is DateTime) {
+      return dateData;
+    } else if (dateData is String) {
+      try {
+        return DateTime.parse(dateData);
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  // Helper method to format date
+  String _formatDate(DateTime? date) {
+    if (date == null) return "Not set";
+    return "${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}";
+  }
+
+  // Simplified: Just retrieve and format dates directly
+  String _formatDuration(Map<String, dynamic> duration) {
+    if (duration.isEmpty) return "Not set";
+
+    final String type = duration['type']?.toString() ?? '';
+    final dynamic value = duration['value'];
+
+    // Parse dates directly from Firestore
+    final DateTime? startDate = _parseDateFromFirestore(duration['startDate']);
+    final DateTime? endDate = _parseDateFromFirestore(duration['endDate']);
+
+    if (type == 'ongoing' || type == 'as prescribed') {
+      if (startDate != null) {
+        return "$type (from ${_formatDate(startDate)})";
+      }
+      return type;
+    }
+
+    if (type == 'custom') {
+      if (startDate != null && endDate != null) {
+        final days = endDate.difference(startDate).inDays;
+        if (days < 7) {
+          return "$days days (${_formatDate(startDate)} - ${_formatDate(endDate)})";
+        } else if (days < 30) {
+          final weeks = (days / 7).round();
+          return "$weeks week${weeks > 1 ? 's' : ''} (${_formatDate(startDate)} - ${_formatDate(endDate)})";
+        } else {
+          final months = (days / 30).round();
+          return "$months month${months > 1 ? 's' : ''} (${_formatDate(startDate)} - ${_formatDate(endDate)})";
+        }
+      }
+    }
+
+    // For regular durations (days/weeks/months)
+    if (type.isNotEmpty && value != null && startDate != null) {
+      final int? intValue = value is int ? value : int.tryParse(value.toString());
+
+      if (intValue != null) {
+        // Format the type nicely
+        String formattedType = type;
+        if (type == 'days') {
+          formattedType = intValue == 1 ? 'day' : 'days';
+        } else if (type == 'weeks') {
+          formattedType = intValue == 1 ? 'week' : 'weeks';
+        } else if (type == 'months') {
+          formattedType = intValue == 1 ? 'month' : 'months';
+        }
+
+        // If we have end date, show both dates
+        if (endDate != null) {
+          return "$intValue $formattedType (${_formatDate(startDate)} - ${_formatDate(endDate)})";
+        }
+
+        // If no end date, just show duration and start date
+        return "$intValue $formattedType (from ${_formatDate(startDate)})";
+      }
+    }
+
+    // Fallback: show just the dates if we have them
+    if (startDate != null && endDate != null) {
+      return "${_formatDate(startDate)} - ${_formatDate(endDate)}";
+    } else if (startDate != null) {
+      return "From ${_formatDate(startDate)}";
+    }
+
+    return "Not set";
+  }
+
+  // Helper to normalize frequency
+  String _normalizeFrequency(String frequency) {
+    final lowerFreq = frequency.toLowerCase();
+
+    if (lowerFreq.contains('twice') ||
+        lowerFreq.contains('2 times') ||
+        lowerFreq == 'twice daily') {
+      return 'Twice a day';
+    } else if (lowerFreq.contains('three') ||
+        lowerFreq.contains('3 times') ||
+        lowerFreq == 'three times daily') {
+      return '3 times a day';
+    } else if (lowerFreq.contains('four') ||
+        lowerFreq.contains('4 times') ||
+        lowerFreq == 'four times daily') {
+      return '4 times a day';
+    } else if (lowerFreq.contains('once') || lowerFreq == 'once daily') {
+      return 'Once daily';
+    } else if (lowerFreq.contains('weekly')) {
+      return 'Weekly';
+    } else if (lowerFreq.contains('as needed') || lowerFreq.contains('prn')) {
+      return 'As needed';
+    } else if (lowerFreq.contains('every 4')) {
+      return 'Every 4 hours';
+    } else if (lowerFreq.contains('every 6')) {
+      return 'Every 6 hours';
+    } else if (lowerFreq.contains('every 8')) {
+      return 'Every 8 hours';
+    } else if (lowerFreq.contains('every 12')) {
+      return 'Every 12 hours';
+    }
+
+    for (var freq in frequencyOptions) {
+      if (frequency.toLowerCase() == freq.toLowerCase()) {
+        return freq;
+      }
+    }
+
+    return frequencyOptions.first;
+  }
+
+  // Helper to get filtered units based on form
+  List<String> _getFilteredUnits() {
+    final form = _medication.dosageForm?.toLowerCase() ?? '';
+
+    if (form.contains('tablet') || form.contains('pill')) {
+      return ['tablet(s)', 'mg', 'g'];
+    } else if (form.contains('capsule')) {
+      return ['capsule(s)', 'mg', 'g'];
+    } else if (form.contains('liquid') || form.contains('syrup') || form.contains('solution')) {
+      return ['ml', 'tsp', 'tbsp', 'mg'];
+    } else if (form.contains('injection')) {
+      return ['ml', 'mg', 'units'];
+    } else if (form.contains('drops')) {
+      return ['drops', 'ml'];
+    } else if (form.contains('inhaler')) {
+      return ['puff(s)', 'inhalation(s)'];
+    } else if (form.contains('spray')) {
+      return ['spray(s)', 'puff(s)'];
+    } else if (form.contains('cream') || form.contains('ointment')) {
+      return ['application(s)', 'g', 'mg'];
+    } else if (form.contains('powder')) {
+      return ['mg', 'g', 'sachet(s)'];
+    } else if (form.contains('patch')) {
+      return ['patch', 'mg'];
+    } else if (form.contains('suppository')) {
+      return ['mg', 'suppository', 'piece(s)'];
+    }
+
+    return unitOptions;
+  }
+
+  // Validation functions
+  bool _isValidDosageQuantity(String value, String unit) {
+    if (value.isEmpty) return false;
+
+    final unitLower = unit.toLowerCase();
+    final isCountable = unitLower.contains('tablet') ||
+        unitLower.contains('capsule') ||
+        unitLower.contains('pill') ||
+        unitLower.contains('patch') ||
+        unitLower.contains('suppository') ||
+        unitLower.contains('piece') ||
+        unitLower.contains('puff') ||
+        unitLower.contains('spray');
+
+    if (isCountable) {
+      // For countable units, must be a positive integer
+      final number = int.tryParse(value);
+      return number != null && number > 0;
+    } else {
+      // For measurable units (mg, ml, etc.), can be decimal
+      final number = double.tryParse(value);
+      return number != null && number > 0;
+    }
+  }
+
+  bool _isValidDosageUnit(String value) {
+    return value.isNotEmpty && !RegExp(r'^[0-9]+$').hasMatch(value);
+  }
+
+  bool _isValidStock(String value) {
+    if (value.isEmpty) return false;
+    final number = int.tryParse(value);
+    return number != null && number >= 0;
+  }
+
+  // Updated: Removed the stock comparison validation
+  bool _isValidRefillThreshold(String value) {
+    if (value.isEmpty) return false;
+    final number = int.tryParse(value);
+    return number != null && number >= 0;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -117,37 +402,37 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
               ),
               child: _isEditing
                   ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.check_rounded,
-                            color: Color(0xFF10B981),
-                            size: 24,
-                          ),
-                          onPressed: _saveChanges,
-                          tooltip: 'Save Changes',
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: Color(0xFFEF4444),
-                            size: 24,
-                          ),
-                          onPressed: _cancelEdit,
-                          tooltip: 'Cancel',
-                        ),
-                      ],
-                    )
-                  : IconButton(
-                      icon: const Icon(
-                        Icons.edit_note_rounded,
-                        color: Color(0xFF2E96B2),
-                        size: 24,
-                      ),
-                      onPressed: _toggleEditMode,
-                      tooltip: 'Edit Medication',
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(
+                      Icons.check_rounded,
+                      color: Color(0xFF10B981),
+                      size: 24,
                     ),
+                    onPressed: _saveChanges,
+                    tooltip: 'Save Changes',
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Color(0xFFEF4444),
+                      size: 24,
+                    ),
+                    onPressed: _cancelEdit,
+                    tooltip: 'Cancel',
+                  ),
+                ],
+              )
+                  : IconButton(
+                icon: const Icon(
+                  Icons.edit_note_rounded,
+                  color: Color(0xFF2E96B2),
+                  size: 24,
+                ),
+                onPressed: _toggleEditMode,
+                tooltip: 'Edit Medication',
+              ),
             ),
           ),
         ],
@@ -196,7 +481,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                       ),
                       const SizedBox(height: 10),
                       _buildEditableChip(
-                        values: _medication.categories ?? [],  // Change to singular
+                        values: _medication.categories ?? [],
                         onChanged: (newCategories) => setState(() => _medication.categories = newCategories),
                         isEditing: _isEditing,
                       ),
@@ -207,7 +492,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                             child: _buildEditableInfoCard(
                               title: "Dosage",
                               value:
-                                  "${_medication.dosageQuantity} ${_medication.dosageUnit}",
+                              "${_medication.dosageQuantity == _medication.dosageQuantity.toInt() ? _medication.dosageQuantity.toInt() : _medication.dosageQuantity} ${_medication.dosageUnit}",
                               icon: Icons.water_drop_outlined,
                               accentColor: const Color(0xFF6366F1),
                               onTap: _isEditing
@@ -285,7 +570,6 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                                   onTap: _isEditing ? () => _showDurationEditDialog(context) : null,
                                 ),
                               ),
-                            // If only one card is visible, add an empty Expanded to maintain layout
                             if ((_medication.mealTiming != null && _medication.mealTiming!.isNotEmpty || _isEditing) ^
                             (_medication.duration != null && _medication.duration!.isNotEmpty || _isEditing))
                               Expanded(child: Container()),
@@ -295,7 +579,6 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                           (_medication.duration != null && _medication.duration!.isNotEmpty) ||
                           _isEditing)
                         const SizedBox(height: 16),
-                      // Description Section - only show if description exists OR we're editing
                       if (_medication.description != null && _medication.description!.isNotEmpty || _isEditing) ...[
                         const SizedBox(height: 24),
                         Row(
@@ -385,7 +668,6 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                               fontSize: 22,
                               fontWeight: FontWeight.w700,
                               color: Color(0xFF1A1A1A),
-                              letterSpacing: -0.5,
                             ),
                           ),
                         ],
@@ -394,18 +676,18 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                       _medication.intakeHistory.isEmpty
                           ? _buildEmptyState()
                           : Column(
-                              children: _medication.intakeHistory
-                                  .asMap()
-                                  .entries
-                                  .map(
-                                    (entry) => _buildModernTimelineItem(
-                                      entry.value,
-                                      entry.key ==
-                                          _medication.intakeHistory.length - 1,
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
+                        children: _medication.intakeHistory
+                            .asMap()
+                            .entries
+                            .map(
+                              (entry) => _buildModernTimelineItem(
+                            entry.value,
+                            entry.key ==
+                                _medication.intakeHistory.length - 1,
+                          ),
+                        )
+                            .toList(),
+                      ),
                       const SizedBox(height: 40),
                       Center(
                         child: ElevatedButton(
@@ -613,12 +895,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 onPressed: () => Navigator.pop(context),
                 child: const Text("Cancel"),
               ),
-              // In the _showCategoryEditDialog, update the save button:
-              // In the _showCategoryEditDialog, update the save button:
               ElevatedButton(
                 onPressed: () async {
                   onChanged(selectedCategories);
-                  // Save to Firebase
                   try {
                     await _updateMedicationInFirebase();
                     Navigator.pop(context);
@@ -650,30 +929,6 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
         },
       ),
     );
-  }
-
-  IconData _getCategoryIcon(String category) {
-    final lowerCategory = category.toLowerCase();
-
-    if (lowerCategory.contains('supplement') || lowerCategory.contains('vitamin')) {
-      return Icons.nature_people_rounded;
-    } else if (lowerCategory.contains('diabetes')) {
-      return Icons.monitor_heart_rounded;
-    } else if (lowerCategory.contains('blood pressure') || lowerCategory.contains('heart')) {
-      return Icons.favorite_rounded;
-    } else if (lowerCategory.contains('cholesterol')) {
-      return Icons.water_drop_rounded;
-    } else if (lowerCategory.contains('pain')) {
-      return Icons.sick_rounded;
-    } else if (lowerCategory.contains('antibiotic')) {
-      return Icons.medical_services_rounded;
-    } else if (lowerCategory.contains('allergy')) {
-      return Icons.air_rounded;
-    } else if (lowerCategory.contains('mental')) {
-      return Icons.psychology_rounded;
-    } else {
-      return Icons.category_rounded;
-    }
   }
 
   Widget _buildEditableField({
@@ -870,10 +1125,12 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     required Color accentColor,
     VoidCallback? onTap,
   }) {
+    final bool isDurationCard = title == "Duration";
+
     return Stack(
       children: [
         Container(
-          height:170,
+          height: 180,
           width: 200,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -909,15 +1166,44 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF1A1A1A),
-                  letterSpacing: -0.5,
+
+              // Special handling for duration card
+              if (isDurationCard && value.contains("(") && value.contains(")"))
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Main duration text (before parentheses)
+                    Text(
+                      value.substring(0, value.indexOf("(")).trim(),
+                      style: const TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1A1A1A),
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    // Dates in smaller font
+                    Text(
+                      value.substring(value.indexOf("(")),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.grey[700],
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1A1A1A),
+                    letterSpacing: -0.5,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -983,7 +1269,6 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 setState(() {
                   _medication.name = nameController.text.trim();
                 });
-                // Save to Firebase
                 try {
                   await _updateMedicationInFirebase();
                   Navigator.pop(context);
@@ -1020,130 +1305,400 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
   }
 
   void _showDosageEditDialog(BuildContext context) {
-    final dosageQuantityController = TextEditingController(text: _medication.dosageQuantity.toString());
-    final dosageUnitController = TextEditingController(text: _medication.dosageUnit);
+    final dosageQuantityController = TextEditingController(
+      text: _medication.dosageQuantity == _medication.dosageQuantity.toInt()
+          ? _medication.dosageQuantity.toInt().toString()
+          : _medication.dosageQuantity.toStringAsFixed(2),
+    );
+    String? dosageQuantityError;
+
+    // Get current unit, normalized to dropdown options
+    String currentUnit = _medication.dosageUnit;
+    final filteredUnits = _getFilteredUnits();
+    if (!filteredUnits.contains(currentUnit)) {
+      currentUnit = filteredUnits.first;
+    }
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Icon(Icons.water_drop_outlined, color: const Color(0xFF2E96B2)),
-            const SizedBox(width: 12),
-            const Text("Edit Dosage", style: TextStyle(fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: dosageQuantityController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: "Dosage Quantity"),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: dosageUnitController,
-              decoration: const InputDecoration(labelText: "Dosage Unit (e.g., tablets, mg)"),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              setState(() {
-                _medication.dosageQuantity = int.tryParse(dosageQuantityController.text) ?? _medication.dosageQuantity;
-                _medication.dosageUnit = dosageUnitController.text;
-              });
-              // Save to Firebase
-              try {
-                await _updateMedicationInFirebase();
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text("Dosage updated successfully"),
-                    backgroundColor: Colors.green,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              } catch (e) {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text("Error updating dosage: $e"),
-                    backgroundColor: Colors.red,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          void validateQuantity() {
+            if (dosageQuantityController.text.isEmpty) {
+              dosageQuantityError = null;
+              return;
+            }
+
+            if (!_isValidDosageQuantity(dosageQuantityController.text, currentUnit)) {
+              final unitLower = currentUnit.toLowerCase();
+              final isCountable = unitLower.contains('tablet') ||
+                  unitLower.contains('capsule') ||
+                  unitLower.contains('pill') ||
+                  unitLower.contains('patch') ||
+                  unitLower.contains('suppository') ||
+                  unitLower.contains('piece');
+
+              if (isCountable) {
+                dosageQuantityError = "Must be a positive whole number";
+              } else {
+                dosageQuantityError = "Must be a positive number";
               }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2E96B2)),
-            child: const Text("Save"),
-          ),
-        ],
+            } else {
+              dosageQuantityError = null;
+            }
+          }
+
+          // Initial validation
+          validateQuantity();
+
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              children: [
+                Icon(Icons.water_drop_outlined, color: const Color(0xFF2E96B2)),
+                const SizedBox(width: 12),
+                const Text("Edit Dosage", style: TextStyle(fontWeight: FontWeight.bold)),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Dosage Quantity
+                TextField(
+                  controller: dosageQuantityController,
+                  keyboardType: currentUnit.toLowerCase().contains('tablet') ||
+                      currentUnit.toLowerCase().contains('capsule') ||
+                      currentUnit.toLowerCase().contains('pill') ||
+                      currentUnit.toLowerCase().contains('patch') ||
+                      currentUnit.toLowerCase().contains('suppository') ||
+                      currentUnit.toLowerCase().contains('piece')
+                      ? TextInputType.number
+                      : TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: "Dosage Quantity *",
+                    errorText: dosageQuantityError,
+                    hintText: currentUnit.toLowerCase().contains('tablet') ||
+                        currentUnit.toLowerCase().contains('capsule') ||
+                        currentUnit.toLowerCase().contains('pill')
+                        ? "e.g., 1, 2, 3"
+                        : "e.g., 1.5, 2.0, 3.5",
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    suffixIcon: dosageQuantityController.text.isNotEmpty
+                        ? IconButton(
+                      icon: const Icon(Icons.clear, size: 20),
+                      onPressed: () {
+                        setDialogState(() {
+                          dosageQuantityController.clear();
+                          dosageQuantityError = null;
+                        });
+                      },
+                    )
+                        : null,
+                  ),
+                  onChanged: (value) {
+                    setDialogState(() {
+                      validateQuantity();
+                    });
+                  },
+                ),
+                const SizedBox(height: 16),
+
+                // Dosage Unit Dropdown
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: currentUnit,
+                      isExpanded: true,
+                      items: filteredUnits
+                          .map((unit) => DropdownMenuItem(
+                        value: unit,
+                        child: Text(
+                          unit,
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                      ))
+                          .toList(),
+                      onChanged: (newValue) {
+                        if (newValue != null) {
+                          setDialogState(() {
+                            currentUnit = newValue;
+                            validateQuantity(); // Re-validate with new unit
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.arrow_drop_down),
+                      iconSize: 24,
+                      elevation: 16,
+                      style: const TextStyle(color: Colors.black87),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("Cancel"),
+              ),
+              ElevatedButton(
+                onPressed: dosageQuantityError == null &&
+                    dosageQuantityController.text.isNotEmpty
+                    ? () async {
+                  // Parse based on unit type
+                  final unitLower = currentUnit.toLowerCase();
+                  final isCountable = unitLower.contains('tablet') ||
+                      unitLower.contains('capsule') ||
+                      unitLower.contains('pill') ||
+                      unitLower.contains('patch') ||
+                      unitLower.contains('suppository') ||
+                      unitLower.contains('piece');
+
+                  setState(() {
+                    if (isCountable) {
+                      _medication.dosageQuantity = int.parse(dosageQuantityController.text).toDouble();
+                    } else {
+                      _medication.dosageQuantity = double.parse(dosageQuantityController.text);
+                    }
+                    _medication.dosageUnit = currentUnit;
+                  });
+
+                  try {
+                    await _updateMedicationInFirebase();
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Dosage updated to ${dosageQuantityController.text} $currentUnit"),
+                        backgroundColor: Colors.green,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  } catch (e) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Error updating dosage: $e"),
+                        backgroundColor: Colors.red,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                }
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2E96B2),
+                  disabledBackgroundColor: Colors.grey[300],
+                ),
+                child: const Text("Save"),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
   void _showFrequencyEditDialog(BuildContext context) {
-    final frequencyController = TextEditingController(text: _medication.frequency);
+    // Normalize current frequency
+    String currentFrequency = _normalizeFrequency(_medication.frequency);
+    if (!frequencyOptions.contains(currentFrequency)) {
+      currentFrequency = frequencyOptions.first;
+    }
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Icon(Icons.access_time_rounded, color: const Color(0xFF2E96B2)),
-            const SizedBox(width: 12),
-            const Text("Edit Frequency", style: TextStyle(fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: TextField(
-          controller: frequencyController,
-          decoration: const InputDecoration(labelText: "Frequency (e.g., Once daily, Twice daily)"),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              setState(() {
-                _medication.frequency = frequencyController.text;
-              });
-              // Save to Firebase
-              try {
-                await _updateMedicationInFirebase();
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text("Frequency updated successfully"),
-                    backgroundColor: Colors.green,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              } catch (e) {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text("Error updating frequency: $e"),
-                    backgroundColor: Colors.red,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2E96B2)),
-            child: const Text("Save"),
-          ),
-        ],
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              children: [
+                Icon(Icons.access_time_rounded, color: const Color(0xFF2E96B2)),
+                const SizedBox(width: 12),
+                const Text("Edit Frequency", style: TextStyle(fontWeight: FontWeight.bold)),
+              ],
+            ),
+            content: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: currentFrequency,
+                  isExpanded: true,
+                  items: frequencyOptions
+                      .map((frequency) => DropdownMenuItem(
+                    value: frequency,
+                    child: Text(
+                      frequency,
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                  ))
+                      .toList(),
+                  onChanged: (newValue) {
+                    if (newValue != null) {
+                      setDialogState(() {
+                        currentFrequency = newValue;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.arrow_drop_down),
+                  iconSize: 24,
+                  elevation: 16,
+                  style: const TextStyle(color: Colors.black87),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("Cancel"),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  setState(() {
+                    _medication.frequency = currentFrequency;
+                  });
+                  try {
+                    await _updateMedicationInFirebase();
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Frequency updated to $currentFrequency"),
+                        backgroundColor: Colors.green,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  } catch (e) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Error updating frequency: $e"),
+                        backgroundColor: Colors.red,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2E96B2)),
+                child: const Text("Save"),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showMealTimingEditDialog(BuildContext context) {
+    // Get current meal timing
+    String currentMealTiming = _medication.mealTiming ?? mealTimingOptions[1]; // Default to "After meal"
+    if (!mealTimingOptions.contains(currentMealTiming)) {
+      currentMealTiming = mealTimingOptions[1]; // Default to "After meal"
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              children: [
+                Icon(Icons.restaurant_rounded, color: const Color(0xFF2E96B2)),
+                const SizedBox(width: 12),
+                const Text(
+                  "Edit Meal Timing",
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            content: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: currentMealTiming,
+                  isExpanded: true,
+                  items: mealTimingOptions
+                      .map((timing) => DropdownMenuItem(
+                    value: timing,
+                    child: Text(
+                      timing,
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                  ))
+                      .toList(),
+                  onChanged: (newValue) {
+                    if (newValue != null) {
+                      setDialogState(() {
+                        currentMealTiming = newValue;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.arrow_drop_down),
+                  iconSize: 24,
+                  elevation: 16,
+                  style: const TextStyle(color: Colors.black87),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("Cancel"),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  setState(() {
+                    _medication.mealTiming = currentMealTiming;
+                  });
+                  try {
+                    await _updateMedicationInFirebase();
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Meal timing updated to $currentMealTiming"),
+                        backgroundColor: Colors.green,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  } catch (e) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Error updating meal timing: $e"),
+                        backgroundColor: Colors.red,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2E96B2),
+                ),
+                child: const Text("Save"),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1152,219 +1707,500 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     final refillController = TextEditingController(
       text: _medication.refillThreshold.toString(),
     );
+    String? refillError;
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Icon(Icons.refresh_rounded, color: const Color(0xFF2E96B2)),
-            const SizedBox(width: 12),
-            const Text(
-              "Edit Refill Threshold",
-              style: TextStyle(fontWeight: FontWeight.bold),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              children: [
+                Icon(Icons.refresh_rounded, color: const Color(0xFF2E96B2)),
+                const SizedBox(width: 12),
+                const Text(
+                  "Edit Refill Threshold",
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ],
             ),
-          ],
-        ),
-        content: TextField(
-          controller: refillController,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: "Refill Threshold"),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              setState(() {
-                _medication.refillThreshold =
-                    int.tryParse(refillController.text) ??
-                        _medication.refillThreshold;
-              });
-              // Save to Firebase
-              try {
-                await _updateMedicationInFirebase();
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text("Refill threshold updated successfully"),
-                    backgroundColor: Colors.green,
-                    duration: const Duration(seconds: 2),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  "Current stock: ${_medication.stock}",
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 14,
                   ),
-                );
-              } catch (e) {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text("Error updating refill threshold: $e"),
-                    backgroundColor: Colors.red,
-                    duration: const Duration(seconds: 2),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: refillController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: "Refill Threshold *",
+                    errorText: refillError,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    suffixIcon: refillController.text.isNotEmpty
+                        ? IconButton(
+                      icon: const Icon(Icons.clear, size: 20),
+                      onPressed: () {
+                        setDialogState(() {
+                          refillController.clear();
+                          refillError = null;
+                        });
+                      },
+                    )
+                        : null,
                   ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2E96B2),
+                  onChanged: (value) {
+                    setDialogState(() {
+                      if (!_isValidRefillThreshold(value)) {
+                        refillError = "Please enter a valid non-negative number";
+                      } else {
+                        refillError = null;
+                      }
+                    });
+                  },
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[50],
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey[200]!),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.notifications_active, size: 16, color: Colors.orange),
+                          SizedBox(width: 8),
+                          Text(
+                            "Refill Alert:",
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        "You will be notified when stock reaches this level. Recommended: 1-2 weeks supply.",
+                        style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            child: const Text("Save"),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showMealTimingEditDialog(BuildContext context) {
-    final mealTimingController = TextEditingController(
-      text: _medication.mealTiming,
-    );
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Icon(Icons.restaurant_rounded, color: const Color(0xFF2E96B2)),
-            const SizedBox(width: 12),
-            const Text(
-              "Edit Meal Timing",
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        content: TextField(
-          controller: mealTimingController,
-          decoration: const InputDecoration(
-            labelText: "Meal Timing (e.g., Before meals, After meals)",
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              setState(() {
-                _medication.mealTiming = mealTimingController.text;
-              });
-              // Save to Firebase
-              try {
-                await _updateMedicationInFirebase();
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text("Meal timing updated successfully"),
-                    backgroundColor: Colors.green,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              } catch (e) {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text("Error updating meal timing: $e"),
-                    backgroundColor: Colors.red,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2E96B2),
-            ),
-            child: const Text("Save"),
-          ),
-        ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("Cancel"),
+              ),
+              ElevatedButton(
+                onPressed: refillError == null && refillController.text.isNotEmpty
+                    ? () async {
+                  setState(() {
+                    _medication.refillThreshold = int.parse(refillController.text);
+                  });
+                  try {
+                    await _updateMedicationInFirebase();
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Refill threshold updated to ${refillController.text}"),
+                        backgroundColor: Colors.green,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  } catch (e) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Error updating refill threshold: $e"),
+                        backgroundColor: Colors.red,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                }
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2E96B2),
+                  disabledBackgroundColor: Colors.grey[300],
+                ),
+                child: const Text("Save"),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
   void _showDurationEditDialog(BuildContext context) {
-    final durationTypeController = TextEditingController(
-      text: _medication.duration?['type'] ?? '',
-    );
-    final durationValueController = TextEditingController(
-      text: _medication.duration?['value']?.toString() ?? '',
+    // Get current duration data
+    final Map<String, dynamic> currentDuration = _medication.duration ?? {};
+    final String currentType = currentDuration['type'] ?? 'weeks';
+    final dynamic currentValue = currentDuration['value'] ?? 1;
+
+    // Parse dates directly from stored data
+    final DateTime? currentStartDate = _parseDateFromFirestore(currentDuration['startDate']);
+    final DateTime? currentEndDate = _parseDateFromFirestore(currentDuration['endDate']);
+
+    // Default to today if no start date
+    DateTime selectedStartDate = currentStartDate ?? DateTime.now();
+    DateTime? selectedEndDate = currentEndDate;
+
+    final durationTypeController = TextEditingController(text: currentType);
+    final durationValueController = TextEditingController(text: currentValue.toString());
+    final startDateController = TextEditingController(text: _formatDate(selectedStartDate));
+    final endDateController = TextEditingController(
+        text: selectedEndDate != null ? _formatDate(selectedEndDate) : ""
     );
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Icon(Icons.calendar_today_rounded, color: const Color(0xFF2E96B2)),
-            const SizedBox(width: 12),
-            const Text(
-              "Edit Duration",
-              style: TextStyle(fontWeight: FontWeight.bold),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setStateDialog) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              children: [
+                Icon(Icons.calendar_today_rounded, color: const Color(0xFF2E96B2)),
+                const SizedBox(width: 12),
+                const Text(
+                  "Edit Duration",
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ],
             ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: durationTypeController,
-              decoration: const InputDecoration(
-                labelText: "Duration Type (e.g., days, weeks, months)",
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Start Date Picker
+                  GestureDetector(
+                    onTap: () async {
+                      final DateTime? pickedDate = await showDatePicker(
+                        context: context,
+                        initialDate: selectedStartDate,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (pickedDate != null) {
+                        setStateDialog(() {
+                          selectedStartDate = pickedDate;
+                          startDateController.text = _formatDate(pickedDate);
+                        });
+                      }
+                    },
+                    child: AbsorbPointer(
+                      child: TextField(
+                        controller: startDateController,
+                        decoration: const InputDecoration(
+                          labelText: "Start Date *",
+                          suffixIcon: Icon(Icons.calendar_today),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Duration Type
+                  DropdownButtonFormField<String>(
+                    value: durationTypeController.text,
+                    decoration: const InputDecoration(
+                      labelText: "Duration Type",
+                      border: OutlineInputBorder(),
+                    ),
+                    items: ['days', 'weeks', 'months', 'ongoing', 'as prescribed', 'custom']
+                        .map((type) => DropdownMenuItem(
+                      value: type,
+                      child: Text(
+                        type == 'ongoing' ? 'Ongoing' :
+                        type == 'as prescribed' ? 'As prescribed' :
+                        type == 'custom' ? 'Custom dates' :
+                        type.capitalize(),
+                      ),
+                    ))
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setStateDialog(() {
+                          durationTypeController.text = value;
+                          if (value == 'custom') {
+                            durationValueController.text = '';
+                          }
+                        });
+                      }
+                    },
+                  ),
+
+                  // Duration Value (only for days/weeks/months)
+                  if (durationTypeController.text != 'ongoing' &&
+                      durationTypeController.text != 'as prescribed' &&
+                      durationTypeController.text != 'custom') ...[
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: durationValueController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: "Duration Value",
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) {
+                        final int? intValue = int.tryParse(value);
+                        if (intValue != null && intValue > 0) {
+                          final DateTime calculatedEndDate = _calculateEndDate(
+                              selectedStartDate,
+                              intValue,
+                              durationTypeController.text
+                          );
+                          setStateDialog(() {
+                            selectedEndDate = calculatedEndDate;
+                            endDateController.text = _formatDate(calculatedEndDate);
+                          });
+                        }
+                      },
+                    ),
+                  ],
+
+                  // End Date Picker
+                  const SizedBox(height: 16),
+                  GestureDetector(
+                    onTap: () async {
+                      final DateTime? pickedDate = await showDatePicker(
+                        context: context,
+                        initialDate: selectedEndDate ?? selectedStartDate.add(const Duration(days: 7)),
+                        firstDate: selectedStartDate,
+                        lastDate: DateTime(2100),
+                      );
+                      if (pickedDate != null) {
+                        setStateDialog(() {
+                          selectedEndDate = pickedDate;
+                          endDateController.text = _formatDate(pickedDate);
+
+                          // If custom dates, calculate duration
+                          if (durationTypeController.text == 'custom') {
+                            final days = selectedEndDate!.difference(selectedStartDate).inDays;
+                            if (days > 0) {
+                              durationValueController.text = days.toString();
+                            }
+                          }
+                        });
+                      }
+                    },
+                    child: AbsorbPointer(
+                      child: TextField(
+                        controller: endDateController,
+                        decoration: const InputDecoration(
+                          labelText: "End Date *",
+                          suffixIcon: Icon(Icons.calendar_today),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Duration Preview
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2E96B2).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "Duration:",
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF2E96B2),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _getDurationPreview(
+                            selectedStartDate,
+                            selectedEndDate,
+                            durationTypeController.text,
+                            durationValueController.text,
+                          ),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: durationValueController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: "Duration Value"),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              setState(() {
-                _medication.duration = {
-                  'type': durationTypeController.text,
-                  'value': int.tryParse(durationValueController.text),
-                };
-              });
-              // Save to Firebase
-              try {
-                await _updateMedicationInFirebase();
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text("Duration updated successfully"),
-                    backgroundColor: Colors.green,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              } catch (e) {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text("Error updating duration: $e"),
-                    backgroundColor: Colors.red,
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2E96B2),
-            ),
-            child: const Text("Save"),
-          ),
-        ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("Cancel"),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (selectedStartDate == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text("Please select a start date"),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                    return;
+                  }
+
+                  final String type = durationTypeController.text;
+                  final int? value = (type == 'ongoing' || type == 'as prescribed' || type == 'custom')
+                      ? null
+                      : int.tryParse(durationValueController.text);
+
+                  if ((type == 'days' || type == 'weeks' || type == 'months') && (value == null || value <= 0)) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text("Please enter a valid duration value"),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                    return;
+                  }
+
+                  if (selectedEndDate == null || selectedEndDate!.isBefore(selectedStartDate)) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text("Please select a valid end date"),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                    return;
+                  }
+
+                  final Map<String, dynamic> newDuration = {
+                    'startDate': selectedStartDate,
+                    'endDate': selectedEndDate,
+                    'type': type,
+                  };
+
+                  if (value != null) {
+                    newDuration['value'] = value;
+                  }
+
+                  setState(() {
+                    _medication.duration = newDuration;
+                  });
+
+                  try {
+                    await _updateMedicationInFirebase();
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Duration updated successfully"),
+                        backgroundColor: Colors.green,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  } catch (e) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Error updating duration: $e"),
+                        backgroundColor: Colors.red,
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2E96B2),
+                ),
+                child: const Text("Save"),
+              ),
+            ],
+          );
+        },
       ),
     );
+  }
+
+  // Helper to calculate end date
+  DateTime _calculateEndDate(DateTime startDate, int value, String type) {
+    switch (type) {
+      case 'days':
+        return startDate.add(Duration(days: value));
+      case 'weeks':
+        return startDate.add(Duration(days: value * 7));
+      case 'months':
+        return DateTime(startDate.year, startDate.month + value, startDate.day);
+      default:
+        return startDate;
+    }
+  }
+
+  // Helper to get duration preview text
+  String _getDurationPreview(DateTime startDate, DateTime? endDate, String type, String value) {
+    if (type == 'ongoing') {
+      return "Ongoing (from ${_formatDate(startDate)})";
+    }
+
+    if (type == 'as prescribed') {
+      return "As prescribed (from ${_formatDate(startDate)})";
+    }
+
+    if (type == 'custom') {
+      if (endDate != null) {
+        final days = endDate.difference(startDate).inDays;
+        if (days < 7) {
+          return "$days days (${_formatDate(startDate)} - ${_formatDate(endDate)})";
+        } else if (days < 30) {
+          final weeks = (days / 7).round();
+          return "$weeks week${weeks > 1 ? 's' : ''} (${_formatDate(startDate)} - ${_formatDate(endDate)})";
+        } else {
+          final months = (days / 30).round();
+          return "$months month${months > 1 ? 's' : ''} (${_formatDate(startDate)} - ${_formatDate(endDate)})";
+        }
+      }
+      return "Custom dates (select end date)";
+    }
+
+    if (value.isEmpty) {
+      return "Please enter a duration value";
+    }
+
+    final int? intValue = int.tryParse(value);
+    if (intValue == null || intValue <= 0) {
+      return "Invalid duration value";
+    }
+
+    String formattedType = type;
+    if (type == 'days') {
+      formattedType = intValue == 1 ? 'day' : 'days';
+    } else if (type == 'weeks') {
+      formattedType = intValue == 1 ? 'week' : 'weeks';
+    } else if (type == 'months') {
+      formattedType = intValue == 1 ? 'month' : 'months';
+    }
+
+    if (endDate != null) {
+      return "$intValue $formattedType (${_formatDate(startDate)} - ${_formatDate(endDate)})";
+    } else {
+      final calculatedEndDate = _calculateEndDate(startDate, intValue, type);
+      return "$intValue $formattedType (${_formatDate(startDate)} - ${_formatDate(calculatedEndDate)})";
+    }
   }
 
   void _showDescriptionEditDialog(BuildContext context) {
@@ -1403,7 +2239,6 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                     ? null
                     : descriptionController.text;
               });
-              // Save to Firebase
               try {
                 await _updateMedicationInFirebase();
                 Navigator.pop(context);
@@ -1439,84 +2274,175 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     final stockController = TextEditingController(
       text: _medication.stock.toString(),
     );
+    String? stockError;
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF59E0B).withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.inventory_2_outlined,
-                color: Color(0xFFF59E0B),
-              ),
-            ),
-            const SizedBox(width: 12),
-            const Text("Update Stock", style: TextStyle(fontSize: 18)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              "Enter the current stock level for ${_medication.name}",
-              style: TextStyle(color: Colors.grey[600]),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: stockController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration( // Remove const to allow dynamic properties
-                labelText: "Stock Quantity",
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.shade300), // Add explicit border color
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B).withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.inventory_2_outlined,
+                    color: Color(0xFFF59E0B),
+                  ),
                 ),
-                enabledBorder: OutlineInputBorder( // Add for enabled state
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
-                ),
-                focusedBorder: OutlineInputBorder( // Add for focused state
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFF2E96B2), width: 2),
-                ),
-              ),
+                const SizedBox(width: 12),
+                const Text("Update Stock", style: TextStyle(fontSize: 18)),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel", style: TextStyle(color: Colors.grey)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2E96B2),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: () async {
-              final newStock =
-                  int.tryParse(stockController.text) ?? _medication.stock;
-              await _updateStock(newStock);
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text("Stock updated to $newStock"),
-                  backgroundColor: Colors.green,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  "Enter the current stock level for ${_medication.name}",
+                  style: TextStyle(color: Colors.grey[600]),
                 ),
-              );
-            },
-            child: const Text("Update"),
-          ),
-        ],
+                const SizedBox(height: 16),
+                TextField(
+                  controller: stockController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: "Stock Quantity *",
+                    errorText: stockError,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: Colors.grey.shade300),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: Colors.grey.shade300),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFF2E96B2), width: 2),
+                    ),
+                    suffixIcon: stockController.text.isNotEmpty
+                        ? IconButton(
+                      icon: const Icon(Icons.clear, size: 20),
+                      onPressed: () {
+                        setDialogState(() {
+                          stockController.clear();
+                          stockError = null;
+                        });
+                      },
+                    )
+                        : null,
+                  ),
+                  onChanged: (value) {
+                    setDialogState(() {
+                      if (!_isValidStock(value)) {
+                        stockError = "Please enter a valid non-negative number";
+                      } else {
+                        stockError = null;
+                      }
+                    });
+                  },
+                ),
+                const SizedBox(height: 16),
+                if (_medication.refillThreshold > 0)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[50],
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey[200]!),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              _medication.stock <= _medication.refillThreshold
+                                  ? Icons.warning
+                                  : Icons.check_circle,
+                              size: 16,
+                              color: _medication.stock <= _medication.refillThreshold
+                                  ? Colors.orange
+                                  : Colors.green,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              "Refill Status:",
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: _medication.stock <= _medication.refillThreshold
+                                    ? Colors.orange
+                                    : Colors.green,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _medication.stock <= _medication.refillThreshold
+                              ? "Stock is low! Refill alert is active (threshold: ${_medication.refillThreshold})"
+                              : "Stock is above refill threshold (${_medication.refillThreshold})",
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("Cancel", style: TextStyle(color: Colors.grey)),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2E96B2),
+                  disabledBackgroundColor: Colors.grey[300],
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: stockError == null && stockController.text.isNotEmpty
+                    ? () async {
+                  final newStock = int.parse(stockController.text);
+                  await _updateStock(newStock);
+                  Navigator.pop(context);
+
+                  // Show refill warning if needed
+                  if (newStock <= _medication.refillThreshold) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          "Stock updated to $newStock - Refill alert is ACTIVE!",
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        backgroundColor: Colors.orange,
+                        duration: const Duration(seconds: 3),
+                      ),
+                    );
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Stock updated to $newStock"),
+                        backgroundColor: Colors.green,
+                      ),
+                    );
+                  }
+                }
+                    : null,
+                child: const Text("Update"),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1794,17 +2720,12 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
       ),
     );
   }
+}
 
-  String _formatDuration(Map<String, dynamic> duration) {
-    if (duration['type'] == 'days') {
-      return '${duration['value']} days';
-    } else if (duration['type'] == 'weeks') {
-      return '${duration['value']} weeks';
-    } else if (duration['type'] == 'months') {
-      return '${duration['value']} months';
-    } else if (duration['type'] == 'ongoing') {
-      return 'Ongoing';
-    }
-    return 'Not set';
+// Extension to capitalize strings
+extension StringExtension on String {
+  String capitalize() {
+    if (isEmpty) return this;
+    return "${this[0].toUpperCase()}${substring(1)}";
   }
 }

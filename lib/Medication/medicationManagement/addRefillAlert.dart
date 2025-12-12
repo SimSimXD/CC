@@ -14,16 +14,57 @@ class MedRefillPage extends StatefulWidget {
 class _MedRefillPageState extends State<MedRefillPage> {
   final TextEditingController remainingCtrl = TextEditingController();
   final TextEditingController alertCtrl = TextEditingController();
+  bool _isButtonEnabled = false; // Track if button should be enabled
+  bool _remainingHasError = false;
+  bool _alertHasError = false;
 
-  Widget inputLabel(String title) {
-    return Text(
-      title,
-      style: const TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        color: Colors.black87,
-      ),
-    );
+  // Regular expression to check if string contains letters (alphabets)
+  final RegExp _letterRegex = RegExp(r'[a-zA-Z]');
+
+  @override
+  void initState() {
+    super.initState();
+    // Listen to text changes in both fields
+    remainingCtrl.addListener(_checkFields);
+    alertCtrl.addListener(_checkFields);
+  }
+
+  @override
+  void dispose() {
+    remainingCtrl.removeListener(_checkFields);
+    alertCtrl.removeListener(_checkFields);
+    remainingCtrl.dispose();
+    alertCtrl.dispose();
+    super.dispose();
+  }
+
+  // Validate that text contains only numbers (no alphabets)
+  bool _isValidNumber(String text) {
+    if (text.isEmpty) return true; // Empty is valid for validation purposes
+    return !_letterRegex.hasMatch(text);
+  }
+
+  void _checkFields() {
+    final remainingText = remainingCtrl.text.trim();
+    final alertText = alertCtrl.text.trim();
+
+    // Check for alphabetic characters
+    setState(() {
+      _remainingHasError = !_isValidNumber(remainingText);
+      _alertHasError = !_isValidNumber(alertText);
+    });
+
+    // Enable button only if both fields have text and contain no alphabets
+    final isEnabled = remainingText.isNotEmpty &&
+        alertText.isNotEmpty &&
+        !_remainingHasError &&
+        !_alertHasError;
+
+    if (_isButtonEnabled != isEnabled) {
+      setState(() {
+        _isButtonEnabled = isEnabled;
+      });
+    }
   }
 
   void saveRefillData() {
@@ -31,6 +72,103 @@ class _MedRefillPageState extends State<MedRefillPage> {
     widget.medication.refillThreshold = int.tryParse(alertCtrl.text) ?? 0;
   }
 
+  void _showValidationMessage() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text("Please fill in both fields with valid numbers only"),
+        duration: Duration(seconds: 2),
+        backgroundColor: Colors.orange,
+      ),
+    );
+  }
+
+  void _showAlphabeticErrorDialog(String fieldName) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Invalid Input"),
+        content: Text("$fieldName should contain only numbers. Please remove any letters."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("OK"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _saveAndNavigate() async {
+    // Check if either field contains alphabets
+    if (_remainingHasError || _alertHasError) {
+      String errorField = "";
+      if (_remainingHasError) errorField = "Remaining Dose";
+      if (_alertHasError) errorField = "Remind me when left";
+
+      _showAlphabeticErrorDialog(errorField);
+      return;
+    }
+
+    if (!_isButtonEnabled) {
+      _showValidationMessage();
+      return;
+    }
+
+    saveRefillData();
+    try {
+      await FirebaseService.saveMedicationToFirebase(widget.medication);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Medication saved successfully!"),
+          duration: Duration(seconds: 2),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      await Future.delayed(const Duration(seconds: 2));
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => MedicationHomePage()),
+            (route) => false,
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Failed to save medication: $e"),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Widget inputLabel(String title, bool hasError) {
+    return Row(
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: hasError ? Colors.red : Colors.black87,
+          ),
+        ),
+        if (hasError)
+          const Padding(
+            padding: EdgeInsets.only(left: 8.0),
+            child: Text(
+              "(Numbers only)",
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.red,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +183,6 @@ class _MedRefillPageState extends State<MedRefillPage> {
           ),
           Column(
             children: [
-              // Header
               SafeArea(
                 bottom: false,
                 child: Padding(
@@ -98,12 +235,19 @@ class _MedRefillPageState extends State<MedRefillPage> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                      // Simple hint
+                      const SizedBox(height: 8),
+                      Text( "Fill both fields with numbers only",
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.8),
+                          fontSize: 14,
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
 
-              // White container for content
               Expanded(
                 child: ClipRRect(
                   borderRadius: const BorderRadius.only(
@@ -118,94 +262,61 @@ class _MedRefillPageState extends State<MedRefillPage> {
                         padding: const EdgeInsets.all(20),
                         child: Column(
                           children: [
-                            // Scrollable content
                             Expanded(
                               child: SingleChildScrollView(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    inputLabel("Remaining Dose"),
+                                    inputLabel("Remaining Dose", _remainingHasError),
                                     const SizedBox(height: 8),
-                                    _buildTextField(remainingCtrl, "Enter remaining dose", Icons.medical_services_outlined),
+                                    _buildTextField(
+                                      remainingCtrl,
+                                      "Enter remaining dose",
+                                      Icons.medical_services_outlined,
+                                      hasError: _remainingHasError,
+                                    ),
                                     const SizedBox(height: 30),
-                                    inputLabel("Remind me when left:"),
-                                    _buildTextField(alertCtrl, "Refill When", Icons.notifications_outlined),
+                                    inputLabel("Remind me when left:", _alertHasError),
+                                    _buildTextField(
+                                      alertCtrl,
+                                      "Refill When",
+                                      Icons.notifications_outlined,
+                                      hasError: _alertHasError,
+                                    ),
                                   ],
                                 ),
                               ),
                             ),
 
-                            // Skip & Next buttons
                             Row(
                               children: [
                                 Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () {
-                                      saveRefillData();
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => MedicationHomePage(),
-                                        ),
-                                      );
-                                    },
-                                    style: OutlinedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(vertical: 14),
-                                      side: const BorderSide(color: Colors.grey),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      "Skip",
-                                      style: TextStyle(
-                                          fontSize: 18,
-                                          color: Colors.grey,
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 20),
-                                Expanded(
                                   child: ElevatedButton(
-                                    onPressed: () async {
-                                      saveRefillData(); // Update local object
-                                      try {
-                                        await saveMedicationToFirebase(widget.medication);
-
-                                        // Show SnackBar for success
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(
-                                            content: Text("Medication saved successfully!"),
-                                            duration: Duration(seconds: 2),
-                                          ),
-                                        );
-
-                                        // Wait until SnackBar disappears before navigating
-                                        await Future.delayed(const Duration(seconds: 2));
-
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(builder: (context) => MedicationHomePage()),
-                                        );
-                                      } catch (e) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(content: Text("Failed to save medication: $e")),
-                                        );
+                                    onPressed: _isButtonEnabled ? _saveAndNavigate : () {
+                                      // When disabled, check if error is due to alphabets
+                                      if (_remainingHasError || _alertHasError) {
+                                        String errorField = "";
+                                        if (_remainingHasError) errorField = "Remaining Dose";
+                                        if (_alertHasError) errorField = "Remind me when left";
+                                        _showAlphabeticErrorDialog(errorField);
+                                      } else {
+                                        _showValidationMessage();
                                       }
                                     },
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF2E96B2),
+                                      backgroundColor: _isButtonEnabled
+                                          ? const Color(0xFF2E96B2)
+                                          : Colors.grey.shade400, // Gray when disabled
                                       padding: const EdgeInsets.symmetric(vertical: 14),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                     ),
-                                    child: const Text(
-                                      "Next",
+                                    child: Text(
+                                      "Save Medication",
                                       style: TextStyle(
                                         fontSize: 18,
-                                        color: Colors.white,
+                                        color: _isButtonEnabled ? Colors.white : Colors.grey.shade700,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -227,17 +338,20 @@ class _MedRefillPageState extends State<MedRefillPage> {
     );
   }
 
-  Widget _buildTextField(TextEditingController ctrl, String hint, IconData icon) {
+  Widget _buildTextField(TextEditingController ctrl, String hint, IconData icon, {bool hasError = false}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       margin: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
+        border: Border.all(
+          color: hasError ? Colors.red : Colors.grey.shade300,
+          width: hasError ? 2.0 : 1.0,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: hasError ? Colors.red.withOpacity(0.1) : Colors.black.withOpacity(0.05),
             blurRadius: 4,
             offset: const Offset(0, 2),
           ),
@@ -245,7 +359,10 @@ class _MedRefillPageState extends State<MedRefillPage> {
       ),
       child: Row(
         children: [
-          Icon(icon, color: Colors.grey),
+          Icon(
+            icon,
+            color: hasError ? Colors.red : Colors.grey,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: TextField(
@@ -254,9 +371,24 @@ class _MedRefillPageState extends State<MedRefillPage> {
               decoration: InputDecoration(
                 hintText: hint,
                 border: InputBorder.none,
+                hintStyle: TextStyle(
+                  color: hasError ? Colors.red.shade300 : null,
+                ),
+              ),
+              style: TextStyle(
+                color: hasError ? Colors.red : Colors.black,
               ),
             ),
           ),
+          if (hasError)
+            const Padding(
+              padding: EdgeInsets.only(left: 8.0),
+              child: Icon(
+                Icons.error_outline,
+                color: Colors.red,
+                size: 20,
+              ),
+            ),
         ],
       ),
     );

@@ -4,8 +4,13 @@ import 'addDosage.dart';
 
 class MedCategoryPage extends StatefulWidget {
   final Medication medication;
+  final String? suggestedCategory;
 
-  const MedCategoryPage({super.key, required this.medication});
+  const MedCategoryPage({
+    super.key,
+    required this.medication,
+    this.suggestedCategory,
+  });
 
   @override
   State<MedCategoryPage> createState() => _MedCategoryPageState();
@@ -14,19 +19,34 @@ class MedCategoryPage extends StatefulWidget {
 class _MedCategoryPageState extends State<MedCategoryPage> {
   final TextEditingController searchCtrl = TextEditingController();
 
-  // Original list of categories
-  List<String> categories = ['Supplement', 'Morning', 'Allergy', 'Diabetes'];
+  List<String> categories = [
+    'Supplement',
+    'Morning',
+    'Allergy',
+    'Diabetes',
+    'Pain Relief',
+    'Antibiotics',
+    'Heart & BP',
+    'Gastrointestinal',
+    'Vitamins',
+    'Mental Health',
+    'Respiratory',
+    'Skin Care',
+    'Sleep Aid',
+    'Fever',
+    'Infection',
+    'Antifungal'
+    'Other'
+  ];
   List<String> filteredCategories = [];
-
-  // Track selected categories
   List<String> selectedCategories = [];
 
   @override
   void initState() {
     super.initState();
     filteredCategories = List.from(categories);
+    _handleSuggestedCategory();
 
-    // Listen to search changes
     searchCtrl.addListener(() {
       final query = searchCtrl.text.toLowerCase();
       setState(() {
@@ -37,19 +57,105 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
     });
   }
 
-  // Add new category
-  void _addNewCategory(String newCategory) {
-    if (newCategory.isNotEmpty && !categories.contains(newCategory)) {
-      setState(() {
-        categories.add(newCategory);
+  void _handleSuggestedCategory() {
+    // First, check if medication already has categories
+    if (widget.medication.categories.isNotEmpty) {
+      // Use the categories from the medication model
+      selectedCategories.addAll(widget.medication.categories
+          .where((cat) => categories.contains(cat) && !selectedCategories.contains(cat)));
+    }
+
+    // Then check suggestedCategory parameter
+    if (widget.suggestedCategory != null) {
+      String suggested = widget.suggestedCategory!;
+
+      if (categories.contains(suggested)) {
+        if (!selectedCategories.contains(suggested)) {
+          selectedCategories.add(suggested);
+        }
+      } else {
+        // Add to the beginning of the list
+        categories.insert(0, suggested);
+        if (!selectedCategories.contains(suggested)) {
+          selectedCategories.add(suggested);
+        }
         filteredCategories = List.from(categories);
-        searchCtrl.text = '';
-        selectedCategories.add(newCategory); // select it automatically
-      });
+      }
+    }
+
+    // If still no categories, try to auto-detect from medication name
+    if (selectedCategories.isEmpty) {
+      final name = widget.medication.name.toLowerCase();
+      final genericName = widget.medication.genericName?.toLowerCase() ?? '';
+
+      final categoryMapping = {
+        'diabet': 'Diabetes',
+        'insulin': 'Diabetes',
+        'metformin': 'Diabetes',
+        'pain': 'Pain Relief',
+        'paracetamol': 'Pain Relief',
+        'ibuprofen': 'Pain Relief',
+        'aspirin': 'Pain Relief',
+        'antibiot': 'Antibiotics',
+        'amoxicillin': 'Antibiotics',
+        'penicillin': 'Antibiotics',
+        'allerg': 'Allergy',
+        'antihistamine': 'Allergy',
+        'cetirizine': 'Allergy',
+        'loratadine': 'Allergy',
+        'vitamin': 'Vitamins',
+        'supplement': 'Supplement',
+        'heart': 'Heart & BP',
+        'blood pressure': 'Heart & BP',
+        'hypertension': 'Heart & BP',
+        'stomach': 'Gastrointestinal',
+        'acid': 'Gastrointestinal',
+        'omeprazole': 'Gastrointestinal',
+        'clotrimazole': 'Antifungal', // ← ADD THIS
+        'miconazole': 'Antifungal', // ← ADD THIS
+        'ketoconazole': 'Antifungal', // ← ADD THIS
+        'nystatin': 'Antifungal', // ← ADD THIS
+        'terbinafine': 'Antifungal', // ← ADD THIS
+        'fungal': 'Antifungal', // ← ADD THIS
+        'cream': 'Skin Care', // For topical medications
+        'ointment': 'Skin Care', // For topical medications
+        'lotion': 'Skin Care', // For topical medications
+        'topical': 'Skin Care', // For topical medications
+      };
+
+      for (final entry in categoryMapping.entries) {
+        if (name.contains(entry.key) || genericName.contains(entry.key)) {
+          if (categories.contains(entry.value) && !selectedCategories.contains(entry.value)) {
+            selectedCategories.add(entry.value);
+            break;
+          }
+        }
+      }
     }
   }
 
-  // Toggle category selection
+
+
+  void _addNewCategory(String newCategory) {
+    if (newCategory.isNotEmpty && !categories.contains(newCategory)) {
+      setState(() {
+        categories.insert(0, newCategory);
+        filteredCategories = List.from(categories);
+        searchCtrl.text = '';
+
+        if (!selectedCategories.contains(newCategory)) {
+          selectedCategories.add(newCategory);
+        }
+      });
+    } else if (newCategory.isNotEmpty && categories.contains(newCategory)) {
+      if (!selectedCategories.contains(newCategory)) {
+        setState(() {
+          selectedCategories.add(newCategory);
+        });
+      }
+    }
+  }
+
   void _toggleCategory(String category) {
     setState(() {
       if (selectedCategories.contains(category)) {
@@ -60,9 +166,8 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
     });
   }
 
-  // Navigate to next page
   void _goNext() {
-    widget.medication.categories = selectedCategories; // assign all selected
+    widget.medication.categories = selectedCategories;
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -71,37 +176,79 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
     );
   }
 
-  // Build the category list
   Widget buildList() {
     final query = searchCtrl.text.trim();
 
-    // If user typed something and no match found
     if (query.isNotEmpty && filteredCategories.isEmpty) {
       return ListTile(
-        leading: const Icon(Icons.add),
+        leading: Icon(Icons.add_circle, color: Color(0xFF2E96B2)),
         title: Text('Add "$query"'),
+        subtitle: Text('Tap to create new category'),
         onTap: () => _addNewCategory(query),
       );
     }
 
-    // Show filtered categories
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       itemCount: filteredCategories.length,
       itemBuilder: (context, index) {
         final title = filteredCategories[index];
         final isSelected = selectedCategories.contains(title);
+        final bool isSuggested = widget.suggestedCategory == title;
 
         return InkWell(
-          onTap: () => _toggleCategory(title), // toggle selection
+          onTap: () => _toggleCategory(title),
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.medical_services_outlined),
-                title: Text(title),
+                leading: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? Color(0xFF2E96B2).withOpacity(0.1)
+                        : Colors.grey.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.category,
+                    color: isSelected ? Color(0xFF2E96B2) : Colors.grey,
+                    size: 20,
+                  ),
+                ),
+                title: Row(
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        color: isSelected ? Color(0xFF2E96B2) : Colors.black,
+                      ),
+                    ),
+                    if (isSuggested) ...[
+                      SizedBox(width: 8),
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: Colors.amber),
+                        ),
+                        child: Text(
+                          'Suggested',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: Colors.amber.shade800,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
                 trailing: isSelected
-                    ? const Icon(Icons.check_circle, color: Colors.green)
-                    : null,
+                    ? Icon(Icons.check_circle, color: Color(0xFF2E96B2))
+                    : Icon(Icons.circle_outlined, color: Colors.grey),
               ),
               Divider(
                 color: Colors.grey.shade300,
@@ -119,159 +266,159 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      body: Stack(
-        children: [
-          // Blue background
-          Container(
-            height: 250,
-            width: double.infinity,
-            color: const Color(0xFF2E96B2),
-          ),
-          SafeArea(
-            child: Column(
-              children: [
-                // Header
-                Padding(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(5),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.1),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: IconButton(
-                              onPressed: () => Navigator.pop(context),
-                              icon: const Icon(
-                                Icons.arrow_back_ios_new,
-                                color: Color(0xFF2E96B2),
-                                size: 28,
+      body: Container(
+        color: const Color(0xFF2E96B2),
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              // Header
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.1),
+                                blurRadius: 4,
+                                offset: const Offset(0, 2),
                               ),
+                            ],
+                          ),
+                          child: IconButton(
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(
+                              Icons.arrow_back_ios_new,
+                              color: Color(0xFF2E96B2),
+                              size: 28,
                             ),
                           ),
-                          const Spacer(),
-                          Text(
-                            widget.medication.name,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 26,
-                              fontWeight: FontWeight.bold,
-                            ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          widget.medication.name,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
                           ),
-                          const Spacer(flex: 2),
-                        ],
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const Spacer(flex: 2),
+                      ],
+                    ),
+                    const SizedBox(height: 45),
+                    const Text(
+                      "What are you taking it for?",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(height: 45),
-                      const Text(
-                        "What are you taking for?",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w600,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      "Select one or more categories",
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.9),
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // White container for content
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.only(
+                      topLeft: Radius.circular(30),
+                      topRight: Radius.circular(30),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      // Search box
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.grey.shade300),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.05),
+                                blurRadius: 4,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.search, color: Colors.grey),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: searchCtrl,
+                                  decoration: const InputDecoration(
+                                    hintText: "Search or add category...",
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
+
+                      // Category list
+                      Expanded(child: buildList()),
+
+                      // Next button
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: ElevatedButton(
+                          onPressed: selectedCategories.isNotEmpty ? _goNext : null,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF2E96B2),
+                            minimumSize: const Size.fromHeight(50),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text(
+                            'Next',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      )
                     ],
                   ),
                 ),
-
-                // White container for content
-                Expanded(
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(30),
-                        topRight: Radius.circular(30),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 30),
-                      child: Column(
-                        children: [
-                          // Search box
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.grey.shade300),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.05),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.search, color: Colors.grey),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: TextField(
-                                      controller: searchCtrl,
-                                      decoration: const InputDecoration(
-                                        hintText:
-                                        "Search or Add Medication Category",
-                                        border: InputBorder.none,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-
-                          // Category list
-                          Expanded(child: buildList()),
-
-                          // Next button
-                          Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: ElevatedButton(
-                              onPressed:
-                              selectedCategories.isNotEmpty ? _goNext : null,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF2E96B2),
-                                minimumSize: const Size.fromHeight(50),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: const Text(
-                                'Next',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          )
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

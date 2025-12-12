@@ -34,6 +34,26 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
 
   IconData? selectedIcon;
   Color? selectedColor;
+  bool _hasEnteredContent=false;
+
+  void _checkIfContentEntered() {
+    final hasContent = descriptionCtrl.text.trim().isNotEmpty ||
+        imageFile != null ||
+        selectedIcon != null ||
+        selectedColor != null;
+
+    if (_hasEnteredContent != hasContent) {
+      setState(() {
+        _hasEnteredContent = hasContent;
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    descriptionCtrl.addListener(_checkIfContentEntered);
+  }
 
   Future<void> pickImage(ImageSource source) async {
     final XFile? pickedFile =
@@ -43,6 +63,7 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
       setState(() {
         imageFile = File(pickedFile.path);
       });
+      _checkIfContentEntered();
     }
   }
 
@@ -61,6 +82,7 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
             return GestureDetector(
               onTap: () {
                 setState(() => selectedIcon = icon);
+                _checkIfContentEntered();
               },
               child: Container(
                 margin: const EdgeInsets.only(right: 12),
@@ -93,6 +115,7 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
             return GestureDetector(
               onTap: () {
                 setState(() => selectedColor = color);
+                _checkIfContentEntered();
               },
               child: Container(
                 margin: const EdgeInsets.only(right: 12),
@@ -121,6 +144,22 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
     if (imageFile != null) {
       widget.medication.imagePath = imageFile!.path;
     }
+  }
+
+  void _showValidationDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("No Content Added"),
+        content: const Text("Please add at least one item: description, photo, icon, or color before proceeding."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("OK"),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -333,7 +372,7 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                               const SizedBox(width: 20),
                               Expanded(
                                 child: ElevatedButton(
-                                  onPressed: () {
+                                  onPressed: _hasEnteredContent ? () { // MODIFY THIS: Conditionally enable
                                     saveToMedication();
                                     Navigator.push(
                                       context,
@@ -343,20 +382,24 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                                         ),
                                       ),
                                     );
+                                  } : () { // ADD THIS: Show dialog if no content
+                                    _showValidationDialog();
                                   },
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF2E96B2),
+                                    backgroundColor: _hasEnteredContent // MODIFY THIS: Change color based on state
+                                        ? const Color(0xFF2E96B2)
+                                        : Colors.grey.shade400,
                                     padding:
                                     const EdgeInsets.symmetric(vertical: 14),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                   ),
-                                  child: const Text(
+                                  child: Text( // MODIFY THIS: Change text color
                                     "Next",
                                     style: TextStyle(
                                       fontSize: 18,
-                                      color: Colors.white,
+                                      color: _hasEnteredContent ? Colors.white : Colors.grey.shade700,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),

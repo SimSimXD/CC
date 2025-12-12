@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../../database/medication_database.dart';
+import '../../services/enhanced_medication_service.dart';
 import '../medicationModel.dart';
+import 'addCategory.dart';
 import 'addForm.dart';
 
 class AddMedicationNamePage extends StatefulWidget {
@@ -14,23 +17,43 @@ class AddMedicationNamePage extends StatefulWidget {
 
 class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
   final TextEditingController searchCtrl = TextEditingController();
-  List<String> filteredMedicines = [];
+  List<MedicationDatabaseEntry> searchResults = [];
   Timer? _debounce;
   bool isLoading = false;
   String errorMessage = '';
-
-  // Popular global brands (hardcoded)
-  final List<String> globalBrands = [
-    'Panadol', 'Tylenol', 'Advil', 'Nurofen', 'Voltaren', 'Aspirin',
-    'Cataflam', 'Motrin', 'Claritin', 'Zyrtec'
-  ];
+  bool showManualAddOption = false;
 
   @override
   void initState() {
     super.initState();
-    filteredMedicines = List.from(globalBrands);
-
+    // Show popular medications initially
+    _loadPopularMedications();
     searchCtrl.addListener(_onSearchChanged);
+  }
+
+  Future<void> _loadPopularMedications() async {
+    setState(() => isLoading = true);
+    try {
+      // Get popular medication names
+      final popularNames = EnhancedMedicationService.getPopularMedications();
+      final results = <MedicationDatabaseEntry>[];
+
+      for (var name in popularNames.take(8)) {
+        final details = await EnhancedMedicationService.getMedicationDetails(name);
+        results.add(MedicationDatabaseEntry.fromMap(details));
+      }
+
+      setState(() {
+        searchResults = results;
+        isLoading = false;
+        showManualAddOption = false;
+      });
+    } catch (e) {
+      setState(() {
+        isLoading = false;
+        errorMessage = 'Failed to load medications';
+      });
+    }
   }
 
   @override
@@ -43,13 +66,13 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
 
   void _onSearchChanged() {
     if (_debounce?.isActive ?? false) _debounce!.cancel();
+
     _debounce = Timer(const Duration(milliseconds: 500), () async {
       final query = searchCtrl.text.trim();
+
+      // If empty query, show popular medications
       if (query.isEmpty) {
-        setState(() {
-          filteredMedicines = List.from(globalBrands);
-          errorMessage = '';
-        });
+        await _loadPopularMedications();
         return;
       }
 
@@ -59,51 +82,146 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
       });
 
       try {
-        final results = await fetchRxNormMedicines(query);
-        // Combine API results with local global brands that match query
-        final combined = globalBrands
-            .where((brand) =>
-            brand.toLowerCase().contains(query.toLowerCase()))
-            .toList();
-        combined.addAll(results);
+        // Search medications
+        final results = await EnhancedMedicationService.searchMedications(query);
+        final databaseEntries = results.map((map) => MedicationDatabaseEntry.fromMap(map)).toList();
+
         setState(() {
-          filteredMedicines = combined.toSet().toList(); // Remove duplicates
+          searchResults = databaseEntries;
           isLoading = false;
+          // Show manual add option if no results found
+          showManualAddOption = databaseEntries.isEmpty;
         });
       } catch (e) {
         setState(() {
-          filteredMedicines = [];
+          searchResults = [];
           isLoading = false;
-          errorMessage = 'Error fetching medicines';
+          errorMessage = 'Search failed. Try again.';
+          showManualAddOption = true;
         });
       }
     });
   }
 
-  // Fetch medicines from RxNorm API
-  Future<List<String>> fetchRxNormMedicines(String query) async {
-    final url =
-    Uri.parse('https://rxnav.nlm.nih.gov/REST/drugs.json?name=$query');
-    final response = await http.get(url);
+  void _navigateToAddForm(MedicationDatabaseEntry? entry, String? customName) {
+    Medication medication;
+    String? preSelectedForm;
+    List<String>? availableForms;
+    String? suggestedCategory;
 
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      final drugGroup = data['drugGroup'];
-      if (drugGroup != null && drugGroup['conceptGroup'] != null) {
-        List<String> meds = [];
-        for (var group in drugGroup['conceptGroup']) {
-          if (group['conceptProperties'] != null) {
-            for (var prop in group['conceptProperties']) {
-              meds.add(prop['name']);
-            }
-          }
-        }
-        return meds;
-      }
-      return [];
+    if (entry != null) {
+      // Create from database entry
+      medication = Medication.fromDatabaseEntry(entry);
+      // Get the default form from database
+      preSelectedForm = entry.defaultDosage.form;
+      // Get all available forms from database
+      availableForms = entry.dosageOptions.map((opt) => opt.form).toSet().toList();
     } else {
-      throw Exception('Failed to fetch medicines');
+      // Create manual medication
+      final name = customName ?? searchCtrl.text.trim();
+      medication = Medication(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        name: name,
+        genericName: name,
+        dosageQuantity: 1,
+        dosageUnit: 'mg',
+        dosageForm: 'Tablet',
+        frequency: 'Once daily',
+        mealTiming: 'After meal',
+        duration: {'value': 0, 'type': 'Ongoing'},
+        stock: 0,
+        refillThreshold: 10,
+        categories: ['Other'],
+        intakeHistory: [],
+        description: '',
+        icon: null,
+        color: null,
+        imagePath: '',
+        dataSource: 'manual',
+      );
+      // No pre-selected form for manual entry
+      preSelectedForm = null;
+      availableForms = null;
+      suggestedCategory = null;
     }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MedFormPage(
+          medication: medication,
+          preSelectedForm: preSelectedForm,
+          availableForms: availableForms,
+        ),
+      ),
+    ).then((value) {
+      // navigate to category page with suggested category
+      if (value != null && value is Medication) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MedCategoryPage(
+              medication: value,
+              suggestedCategory: suggestedCategory,
+            ),
+          ),
+        );
+      }
+    });
+  }
+
+  void _showManualAddDialog() {
+    final controller = TextEditingController(text: searchCtrl.text);
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Row(
+          children: [
+            SizedBox(width: 10),
+            Text('Add Custom Medication'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Enter medication name:'),
+            SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: 'e.g., My Custom Medicine',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty) {
+                Navigator.pop(context);
+                _navigateToAddForm(null, controller.text.trim());
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Color(0xFF2E96B2),
+            ),
+            child: Text('Add'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -173,65 +291,73 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                               child: TextField(
                                 controller: searchCtrl,
                                 decoration: const InputDecoration(
-                                  hintText: "Search or Add Medication",
+                                  hintText: "Search medication name...",
                                   border: InputBorder.none,
                                 ),
                               ),
                             ),
-                            IconButton(onPressed: () {}, icon: const Icon(Icons.camera_alt_outlined)),
+                            if (searchCtrl.text.isNotEmpty)
+                              IconButton(
+                                onPressed: () {
+                                  searchCtrl.clear();
+                                  _loadPopularMedications();
+                                },
+                                icon: const Icon(Icons.clear),
+                              ),
                           ],
                         ),
                       ),
                     ),
                     const SizedBox(height: 20),
-                    Expanded(
-                      child: isLoading
-                          ? const Center(child: CircularProgressIndicator())
-                          : errorMessage.isNotEmpty
-                          ? Center(child: Text(errorMessage))
-                          : ListView.separated(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        itemCount: filteredMedicines.length,
-                        itemBuilder: (context, index) {
-                          final selectedMed = filteredMedicines[index];
-                          return ListTile(
-                            leading: const Icon(Icons.medical_services_outlined),
-                            title: Text(selectedMed),
-                            onTap: () {
-                              // Create Medication object
-                              final med = Medication(
-                                id: UniqueKey().toString(), // or some ID generator
-                                name: selectedMed,
-                                dosageQuantity: 1, // default quantity, can update later
-                                dosageUnit: 'tablet(s)', // default unit
-                                frequency: 'Once daily', // default or selected
-                                mealTiming: 'After meal', // default or selected
-                                duration: {'value': 0, 'type': 'Ongoing'}, // default duration
-                                stock: 0, // default
-                                refillThreshold: 0, // default
-                                categories: [], // optional or default
-                                intakeHistory: [],
-                                description: '',
-                                icon: null,
-                                color: null,
-                                imagePath: '',
-                              );
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => MedFormPage(medication: med),
+
+                    if (isLoading)
+                      const Expanded(
+                        child: Center(
+                          child: CircularProgressIndicator(),
+                        ),
+                      )
+                    else if (errorMessage.isNotEmpty)
+                      Expanded(
+                        child: Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.error_outline, size: 60, color: Colors.grey[400]),
+                              SizedBox(height: 16),
+                              Text(
+                                errorMessage,
+                                style: TextStyle(color: Colors.grey[600]),
+                              ),
+                              SizedBox(height: 20),
+                              ElevatedButton(
+                                onPressed: _showManualAddDialog,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Color(0xFF2E96B2),
                                 ),
-                              );
-                            },
-                          );
-                        },
-                        separatorBuilder: (context, index) => Divider(
-                          color: Colors.grey.shade300,
-                          thickness: 1,
-                          height: 2.5,
+                                child: Text('Add Manually'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: searchResults.isEmpty
+                            ? _buildEmptyState()
+                            : ListView.separated(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          itemCount: searchResults.length,
+                          itemBuilder: (context, index) {
+                            final entry = searchResults[index];
+                            return _buildMedicationCard(entry);
+                          },
+                          separatorBuilder: (context, index) => Divider(
+                            color: Colors.grey.shade300,
+                            thickness: 1,
+                            height: 2.5,
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -240,5 +366,127 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
         ],
       ),
     );
+  }
+
+  Widget _buildMedicationCard(MedicationDatabaseEntry entry) {
+    return ListTile(
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: _getCategoryColor(entry.category),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(
+          _getCategoryIcon(entry.category),
+          color: Colors.white,
+          size: 20,
+        ),
+      ),
+      title: Text(
+        entry.displayName,
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(height: 4),
+          if (entry.genericName.isNotEmpty && entry.genericName != entry.name)
+            Text(
+              'Generic: ${entry.genericName}',
+              style: TextStyle(fontSize: 12),
+            ),
+          SizedBox(height: 4),
+          Wrap(
+            spacing: 4,
+            children: entry.dosageOptions.take(2).map((dosage) {
+              return Chip(
+                label: Text(
+                  '${dosage.strength} ${dosage.form}',
+                  style: TextStyle(fontSize: 10),
+                ),
+                backgroundColor: Color(0xFF2E96B2).withOpacity(0.1),
+                padding: EdgeInsets.zero,
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+      trailing: Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: () => _navigateToAddForm(entry, null),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.medication_outlined,
+            size: 60,
+            color: Colors.grey[400],
+          ),
+          SizedBox(height: 16),
+          Text(
+            searchCtrl.text.isEmpty
+                ? 'Search for medications above'
+                : 'No medications found',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey[700],
+            ),
+          ),
+          SizedBox(height: 8),
+          if (searchCtrl.text.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 40),
+              child: Text(
+                'Try a different search term or add it manually',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey[500]),
+              ),
+            ),
+          if (searchCtrl.text.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 20),
+              child: ElevatedButton(
+                onPressed: _showManualAddDialog,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Color(0xFF2E96B2),
+                ),
+                child: Text('Add "${searchCtrl.text}" manually'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Color _getCategoryColor(String category) {
+    switch (category) {
+      case 'Pain Relief': return Colors.red;
+      case 'Antibiotics': return Colors.blue;
+      case 'Diabetes': return Colors.green;
+      case 'Heart & BP': return Colors.purple;
+      case 'Allergy': return Colors.orange;
+      case 'Gastrointestinal': return Colors.brown;
+      case 'Vitamins': return Colors.teal;
+      default: return Color(0xFF2E96B2);
+    }
+  }
+
+  IconData _getCategoryIcon(String category) {
+    switch (category) {
+      case 'Pain Relief': return Icons.healing;
+      case 'Antibiotics': return Icons.vaccines;
+      case 'Diabetes': return Icons.water_drop;
+      case 'Heart & BP': return Icons.favorite;
+      case 'Allergy': return Icons.air;
+      case 'Gastrointestinal': return Icons.emoji_food_beverage;
+      case 'Vitamins': return Icons.energy_savings_leaf;
+      default: return Icons.medication;
+    }
   }
 }
