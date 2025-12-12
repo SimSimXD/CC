@@ -166,6 +166,7 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF2E96B2),
+      resizeToAvoidBottomInset: true,
       body: Stack(
         children: [
           Container(
@@ -243,171 +244,144 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                     color: Colors.white,
                     child: Padding(
                       padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          iconSelector(),
-                          const SizedBox(height: 16),
-                          colorSelector(),
-                          const SizedBox(height: 20),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            iconSelector(),
+                            const SizedBox(height: 16),
+                            colorSelector(),
+                            const SizedBox(height: 20),
 
-                          Container(
-                            padding:
-                            const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.grey.shade100,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.grey.shade300),
-                            ),
-                            child: TextField(
-                              controller: descriptionCtrl,
-                              maxLines: 4,
-                              decoration: const InputDecoration(
-                                hintText: "Enter description (optional)",
-                                border: InputBorder.none,
+                            // description field
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade100,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.grey.shade300),
+                              ),
+                              child: TextField(
+                                controller: descriptionCtrl,
+                                maxLines: 4,
+                                decoration: const InputDecoration(
+                                  hintText: "Enter description (optional)",
+                                  border: InputBorder.none,
+                                ),
                               ),
                             ),
-                          ),
 
-                          const SizedBox(height: 20),
+                            const SizedBox(height: 20),
 
-                          GestureDetector(
-                            onTap: () {
-                              showModalBottomSheet(
-                                context: context,
-                                builder: (context) => SizedBox(
-                                  height: 120,
+                            // photo picker
+                            GestureDetector(
+                              onTap: () {
+                                showModalBottomSheet(
+                                  context: context,
+                                  builder: (context) => SizedBox(
+                                    height: 120,
+                                    child: Column(
+                                      children: [
+                                        ListTile(
+                                          leading: const Icon(Icons.camera_alt),
+                                          title: const Text("Take Photo"),
+                                          onTap: () {
+                                            Navigator.pop(context);
+                                            pickImage(ImageSource.camera);
+                                          },
+                                        ),
+                                        ListTile(
+                                          leading: const Icon(Icons.photo_library),
+                                          title: const Text("Choose from Gallery"),
+                                          onTap: () {
+                                            Navigator.pop(context);
+                                            pickImage(ImageSource.gallery);
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: Container(
+                                height: 150,
+                                decoration: BoxDecoration(
+                                  color: Colors.grey.shade200,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.grey.shade300),
+                                  image: imageFile != null
+                                      ? DecorationImage(
+                                    image: FileImage(imageFile!),
+                                    fit: BoxFit.cover,
+                                  )
+                                      : null,
+                                ),
+                                child: imageFile == null
+                                    ? Center(
                                   child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      ListTile(
-                                        leading: const Icon(Icons.camera_alt),
-                                        title: const Text("Take Photo"),
-                                        onTap: () {
-                                          Navigator.pop(context);
-                                          pickImage(ImageSource.camera);
-                                        },
-                                      ),
-                                      ListTile(
-                                        leading: const Icon(Icons.photo_library),
-                                        title: const Text("Choose from Gallery"),
-                                        onTap: () {
-                                          Navigator.pop(context);
-                                          pickImage(ImageSource.gallery);
-                                        },
+                                      const Icon(Icons.camera_alt_outlined,
+                                          size: 40, color: Colors.grey),
+                                      const SizedBox(height: 10),
+                                      const Text(
+                                        "Take Photo or Upload",
+                                        style: TextStyle(
+                                          color: Colors.grey,
+                                          fontSize: 16,
+                                        ),
                                       ),
                                     ],
                                   ),
-                                ),
-                              );
-                            },
-                            child: Container(
-                              height: 150,
-                              decoration: BoxDecoration(
-                                color: Colors.grey.shade200,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.grey.shade300),
-                                image: imageFile != null
-                                    ? DecorationImage(
-                                  image: FileImage(imageFile!),
-                                  fit: BoxFit.cover,
                                 )
                                     : null,
                               ),
-                              child: imageFile == null
-                                  ?  Center(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.camera_alt_outlined,
-                                        size: 40, color: Colors.grey),
-                                    SizedBox(height: 10),
-                                    Text(
-                                      "Take Photo or Upload",
-                                      style: TextStyle(
-                                        color: Colors.grey,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                                  : null,
                             ),
-                          ),
 
-                          const Spacer(),
+                            const SizedBox(height: 30),
 
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton(
-                                  onPressed: () {
-                                    saveToMedication();
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => MedRefillPage(
-                                          medication: widget.medication,
+                            // Buttons row
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () {
+                                      saveToMedication();
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => MedRefillPage(
+                                            medication: widget.medication,
+                                          ),
                                         ),
-                                      ),
-                                    );
-                                  },
-                                  style: OutlinedButton.styleFrom(
-                                    padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                                    side: const BorderSide(color: Colors.grey),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    "Skip",
-                                    style: TextStyle(
-                                        fontSize: 18,
-                                        color: Colors.grey,
-                                        fontWeight: FontWeight.bold),
+                                      );
+                                    },
+                                    child: const Text("Skip"),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 20),
-                              Expanded(
-                                child: ElevatedButton(
-                                  onPressed: _hasEnteredContent ? () { // MODIFY THIS: Conditionally enable
-                                    saveToMedication();
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => MedRefillPage(
-                                          medication: widget.medication,
+                                const SizedBox(width: 20),
+                                Expanded(
+                                  child: ElevatedButton(
+                                    onPressed: _hasEnteredContent ? () {
+                                      saveToMedication();
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => MedRefillPage(
+                                            medication: widget.medication,
+                                          ),
                                         ),
-                                      ),
-                                    );
-                                  } : () { // ADD THIS: Show dialog if no content
-                                    _showValidationDialog();
-                                  },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: _hasEnteredContent // MODIFY THIS: Change color based on state
-                                        ? const Color(0xFF2E96B2)
-                                        : Colors.grey.shade400,
-                                    padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  child: Text( // MODIFY THIS: Change text color
-                                    "Next",
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      color: _hasEnteredContent ? Colors.white : Colors.grey.shade700,
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                                      );
+                                    } : _showValidationDialog,
+                                    child: const Text("Next"),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
+                              ],
+                            ),
+
+                            const SizedBox(height: 30),
+                          ],
+                        ),
                       ),
                     ),
                   ),

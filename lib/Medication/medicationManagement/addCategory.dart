@@ -35,7 +35,7 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
     'Sleep Aid',
     'Fever',
     'Infection',
-    'Antifungal'
+    'Antifungal',
     'Other'
   ];
   List<String> filteredCategories = [];
@@ -111,16 +111,16 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
         'stomach': 'Gastrointestinal',
         'acid': 'Gastrointestinal',
         'omeprazole': 'Gastrointestinal',
-        'clotrimazole': 'Antifungal', // ← ADD THIS
-        'miconazole': 'Antifungal', // ← ADD THIS
-        'ketoconazole': 'Antifungal', // ← ADD THIS
-        'nystatin': 'Antifungal', // ← ADD THIS
-        'terbinafine': 'Antifungal', // ← ADD THIS
-        'fungal': 'Antifungal', // ← ADD THIS
-        'cream': 'Skin Care', // For topical medications
-        'ointment': 'Skin Care', // For topical medications
-        'lotion': 'Skin Care', // For topical medications
-        'topical': 'Skin Care', // For topical medications
+        'clotrimazole': 'Antifungal',
+        'miconazole': 'Antifungal',
+        'ketoconazole': 'Antifungal',
+        'nystatin': 'Antifungal',
+        'terbinafine': 'Antifungal',
+        'fungal': 'Antifungal',
+        'cream': 'Skin Care',
+        'ointment': 'Skin Care',
+        'lotion': 'Skin Care',
+        'topical': 'Skin Care',
       };
 
       for (final entry in categoryMapping.entries) {
@@ -133,8 +133,6 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
       }
     }
   }
-
-
 
   void _addNewCategory(String newCategory) {
     if (newCategory.isNotEmpty && !categories.contains(newCategory)) {
@@ -178,21 +176,86 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
 
   Widget buildList() {
     final query = searchCtrl.text.trim();
-
-    if (query.isNotEmpty && filteredCategories.isEmpty) {
-      return ListTile(
-        leading: Icon(Icons.add_circle, color: Color(0xFF2E96B2)),
-        title: Text('Add "$query"'),
-        subtitle: Text('Tap to create new category'),
-        onTap: () => _addNewCategory(query),
-      );
-    }
+    final hasQuery = query.isNotEmpty;
 
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      itemCount: filteredCategories.length,
+      itemCount: filteredCategories.length + (hasQuery ? 1 : 0),
       itemBuilder: (context, index) {
-        final title = filteredCategories[index];
+        // If we have a query and this is the first item, show the "add" option
+        if (hasQuery && index == 0) {
+          final shouldShowAddOption = filteredCategories.isEmpty ||
+              !filteredCategories.any((cat) => cat.toLowerCase() == query.toLowerCase());
+
+          if (shouldShowAddOption) {
+            return InkWell(
+              onTap: () => _addNewCategory(query),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: Color(0xFF2E96B2).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.add_circle,
+                        color: Color(0xFF2E96B2),
+                        size: 20,
+                      ),
+                    ),
+                    title: Row(
+                      children: [
+                        Text(
+                          'Add "$query"',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF2E96B2),
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.green.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: Colors.green),
+                          ),
+                          child: Text(
+                            'New',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Colors.green.shade800,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    subtitle: Text(
+                      'Tap to create new category',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ),
+                  Divider(
+                    color: Colors.grey.shade300,
+                    thickness: 1,
+                    height: 2.5,
+                  ),
+                ],
+              ),
+            );
+          }
+        }
+
+        // Adjust index for category items (offset by 1 if we showed the add option)
+        final categoryIndex = hasQuery ? index - 1 : index;
+        final title = filteredCategories[categoryIndex];
         final isSelected = selectedCategories.contains(title);
         final bool isSuggested = widget.suggestedCategory == title;
 

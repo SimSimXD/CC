@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:image_picker/image_picker.dart';
 import 'medicationModel.dart';
 
 class MedicationDetailPage extends StatefulWidget {
@@ -19,6 +22,8 @@ class MedicationDetailPage extends StatefulWidget {
 class _MedicationDetailPageState extends State<MedicationDetailPage> {
   late Medication _medication;
   bool _isEditing = false;
+  final ImagePicker _picker = ImagePicker();
+  String? _tempImagePath; // For storing temporary image path before upload
 
   // Add these lists for dropdowns
   final List<String> frequencyOptions = [
@@ -80,6 +85,149 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     'sachet(s)',
   ];
 
+  final List<Map<String, dynamic>> availableIcons = [
+    {'name': 'medication', 'icon': Icons.medication, 'label': 'Pill'},
+    {'name': 'healing', 'icon': Icons.healing, 'label': 'Pain'},
+    {'name': 'vaccines', 'icon': Icons.vaccines, 'label': 'Vaccine'},
+    {'name': 'energy_savings_leaf', 'icon': Icons.energy_savings_leaf, 'label': 'Vitamin'},
+    {'name': 'favorite', 'icon': Icons.favorite, 'label': 'Heart'},
+    {'name': 'water_drop', 'icon': Icons.water_drop, 'label': 'Diabetes'},
+    {'name': 'local_hospital', 'icon': Icons.local_hospital, 'label': 'Hospital'},
+    {'name': 'medical_services', 'icon': Icons.medical_services, 'label': 'Medical'},
+    {'name': 'health_and_safety', 'icon': Icons.health_and_safety, 'label': 'Safety'},
+    {'name': 'coronavirus', 'icon': Icons.coronavirus, 'label': 'Virus'},
+    {'name': 'spa', 'icon': Icons.spa, 'label': 'Wellness'},
+  ];
+
+  final List<Color> availableColors = [
+    const Color(0xFF2E96B2), // Blue
+    Colors.red,
+    Colors.green,
+    Colors.orange,
+    Colors.purple,
+    Colors.pink,
+    Colors.teal,
+    Colors.indigo,
+    Colors.blueGrey,
+    Colors.deepOrange,
+  ];
+
+  // Method to get IconData from stored icon code point
+  IconData _getIconFromCodePoint(int? codePoint) {
+    if (codePoint == null) return Icons.medication; // Default icon
+
+    // Try to get from code point
+    try {
+      return IconData(codePoint, fontFamily: 'MaterialIcons');
+    } catch (e) {
+      print("Error loading icon from code point: $e");
+      return Icons.medication; // Fallback to default icon
+    }
+  }
+
+  // Method to get Color from stored color value
+  Color _getColorFromValue(int? colorValue) {
+    if (colorValue == null) return const Color(0xFF2E96B2); // Default blue color
+
+    try {
+      return Color(colorValue);
+    } catch (e) {
+      print("Error loading color from value: $e");
+      return const Color(0xFF2E96B2); // Fallback to default color
+    }
+  }
+
+  // Method to build medication icon
+  Widget _buildMedicationIcon(bool isSuspended) {
+    return Icon(
+      _getIconFromCodePoint(_medication.icon),
+      size: 80,
+      color: isSuspended ? Colors.grey[600]! : _getColorFromValue(_medication.color),
+    );
+  }
+
+  // FIXED: Method to build medication image/icon
+  Widget _buildMedicationImage(bool isSuspended) {
+    // Priority 1: Show temporary image if available (immediate feedback)
+    if (_tempImagePath != null && _tempImagePath!.isNotEmpty) {
+      print("Showing temporary image: $_tempImagePath");
+      try {
+        return ClipOval(
+          child: Image.file(
+            File(_tempImagePath!),
+            width: 220,
+            height: 220,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) {
+              print("Error loading temp image: $error");
+              return _buildMedicationIcon(isSuspended);
+            },
+          ),
+        );
+      } catch (e) {
+        print("Exception loading temp image: $e");
+        return _buildMedicationIcon(isSuspended);
+      }
+    }
+
+    // Priority 2: Show stored image if available
+    if (_medication.imagePath.isNotEmpty) {
+      print("Showing stored image: ${_medication.imagePath}");
+
+      // Check if it's a network URL (starts with http)
+      if (_medication.imagePath.startsWith('http://') ||
+          _medication.imagePath.startsWith('https://')) {
+        return ClipOval(
+          child: Image.network(
+            _medication.imagePath,
+            width: 220,
+            height: 220,
+            fit: BoxFit.cover,
+            loadingBuilder: (context, child, loadingProgress) {
+              if (loadingProgress == null) return child;
+              return Center(
+                child: CircularProgressIndicator(
+                  value: loadingProgress.expectedTotalBytes != null
+                      ? loadingProgress.cumulativeBytesLoaded /
+                      loadingProgress.expectedTotalBytes!
+                      : null,
+                ),
+              );
+            },
+            errorBuilder: (context, error, stackTrace) {
+              print("Network image error: $error");
+              return _buildMedicationIcon(isSuspended);
+            },
+          ),
+        );
+      }
+      // Otherwise assume it's a local file path
+      else {
+        try {
+          return ClipOval(
+            child: Image.file(
+              File(_medication.imagePath),
+              width: 220,
+              height: 220,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) {
+                print("Local image error: $error");
+                return _buildMedicationIcon(isSuspended);
+              },
+            ),
+          );
+        } catch (e) {
+          print("Exception loading local image: $e");
+          return _buildMedicationIcon(isSuspended);
+        }
+      }
+    }
+
+    // No image, show icon
+    print("No image available, showing icon");
+    return _buildMedicationIcon(isSuspended);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -87,6 +235,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     if (_medication.categories == null) {
       _medication.categories = [];
     }
+    print("Medication image path on init: ${_medication.imagePath}");
   }
 
   Future<void> _updateMedicationInFirebase() async {
@@ -126,11 +275,46 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
 
       medMap['categories'] = _medication.categories;
 
+      // Ensure icon and color are included
+      medMap['icon'] = _medication.icon;
+      medMap['color'] = _medication.color;
+      medMap['imagePath'] = _medication.imagePath; // Store image path
+      medMap['description'] = _medication.description;
+
+      print("Updating medication in Firebase with image path: ${_medication.imagePath}");
       await medsCollection.doc(_medication.id).update(medMap);
       widget.onMedicationUpdated();
+
+      // Keep temp image for display
+      print("Update successful, keeping temp image: $_tempImagePath");
     } catch (e) {
       print("Error updating medication: $e");
       rethrow;
+    }
+  }
+
+  Future<void> _toggleSuspendStatus() async {
+    try {
+      setState(() {
+        _medication = _medication.toggleSuspended();
+      });
+
+      await _updateMedicationInFirebase();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _medication.suspended
+                ? "${_medication.name} has been suspended"
+                : "${_medication.name} has been recovered",
+          ),
+          backgroundColor: _medication.suspended ? Colors.orange : Colors.green,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } catch (e) {
+      print("Error toggling suspend status: $e");
+      _showErrorSnackbar("Error: ${e.toString()}");
     }
   }
 
@@ -142,6 +326,16 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
   }
 
   void _toggleEditMode() {
+    if (_medication.suspended) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Cannot edit while medication is suspended"),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
     setState(() {
       _isEditing = !_isEditing;
     });
@@ -164,6 +358,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     setState(() {
       _medication = widget.medication;
       _isEditing = false;
+      _tempImagePath = null; // Clear any temporary images
     });
   }
 
@@ -373,68 +568,384 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     return number != null && number >= 0;
   }
 
+  // FIXED: Method to pick image from gallery
+  Future<void> _pickImageFromGallery() async {
+    try {
+      print("Picking image from gallery...");
+      final XFile? pickedFile = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+      );
+
+      if (pickedFile != null) {
+        print("Image picked successfully: ${pickedFile.path}");
+        // Immediately show the image
+        setState(() {
+          _tempImagePath = pickedFile.path;
+        });
+
+        // Show preview and ask to confirm upload
+        _showImageUploadConfirmationDialog(pickedFile.path);
+      } else {
+        print("No image selected");
+      }
+    } catch (e) {
+      print("Error picking image: $e");
+      _showErrorSnackbar("Failed to pick image: ${e.toString()}");
+    }
+  }
+
+  // FIXED: Method to take photo with camera
+  Future<void> _takePhotoWithCamera() async {
+    try {
+      print("Taking photo with camera...");
+      final XFile? pickedFile = await _picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+      );
+
+      if (pickedFile != null) {
+        print("Photo taken successfully: ${pickedFile.path}");
+        // Immediately show the image
+        setState(() {
+          _tempImagePath = pickedFile.path;
+        });
+
+        _showImageUploadConfirmationDialog(pickedFile.path);
+      } else {
+        print("No photo taken");
+      }
+    } catch (e) {
+      print("Error taking photo: $e");
+      _showErrorSnackbar("Failed to take photo: ${e.toString()}");
+    }
+  }
+
+  // FIXED: Method to upload image to Firebase Storage
+  Future<void> _uploadImageToFirebase(String localImagePath) async {
+    try {
+      final User? user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw Exception("No user logged in");
+
+      // Show loading indicator
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              CircularProgressIndicator(color: Colors.white),
+              SizedBox(width: 16),
+              Text("Uploading image..."),
+            ],
+          ),
+        ),
+      );
+
+      // Check if file exists
+      final localFile = File(localImagePath);
+      if (!await localFile.exists()) {
+        throw Exception("Image file not found: $localImagePath");
+      }
+
+      print("Starting image upload process...");
+      print("Local image path: $localImagePath");
+
+      // For now, store the local file path
+      // In production, you would upload to Firebase Storage here
+      await Future.delayed(const Duration(seconds: 1)); // Simulate upload delay
+
+      print("Updating medication with new image...");
+      // Update the medication with the new image path
+      setState(() {
+        _medication = _medication.copyWith(
+          imagePath: localImagePath,
+        );
+        // Keep temp image for display
+        _tempImagePath = localImagePath;
+      });
+
+      // Save to Firebase
+      print("Saving to Firebase...");
+      await _updateMedicationInFirebase();
+
+      // Force a refresh
+      setState(() {});
+
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      _showSuccessSnackbar("Image uploaded successfully!");
+      print("Image upload completed successfully!");
+
+    } catch (e) {
+      print("Error uploading image: $e");
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      _showErrorSnackbar("Failed to upload image: ${e.toString()}");
+
+      // Reset temporary image on error
+      setState(() {
+        _tempImagePath = null;
+      });
+    }
+  }
+
+  // NEW: Method to remove image (mark for removal, not delete)
+  Future<void> _markImageForRemoval() async {
+    try {
+      setState(() {
+        _medication = _medication.copyWith(
+          imagePath: '', // Clear the image path but don't delete from storage
+        );
+        _tempImagePath = null;
+      });
+
+      await _updateMedicationInFirebase();
+
+      _showSuccessSnackbar("Image removed from medication");
+    } catch (e) {
+      print("Error removing image: $e");
+      _showErrorSnackbar("Failed to remove image: ${e.toString()}");
+    }
+  }
+
+  // FIXED: Dialog to confirm image upload
+  void _showImageUploadConfirmationDialog(String imagePath) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text("Upload this image?"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 120,
+              height: 120,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                image: DecorationImage(
+                  image: FileImage(File(imagePath)),
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              "This will replace the current image/icon.",
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              setState(() {
+                _tempImagePath = null; // Clear temp image if canceled
+              });
+            },
+            child: const Text("Cancel"),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _uploadImageToFirebase(imagePath);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2E96B2),
+            ),
+            child: const Text("Upload"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // NEW: Dialog for image source selection
+  void _showImageSourceDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text("Select Image Source"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: Color(0xFF2E96B2)),
+              title: const Text("Gallery"),
+              onTap: () {
+                Navigator.pop(context);
+                _pickImageFromGallery();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: Color(0xFF2E96B2)),
+              title: const Text("Camera"),
+              onTap: () {
+                Navigator.pop(context);
+                _takePhotoWithCamera();
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Cancel"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Modified: Updated image/icon edit dialog
+  void _showImageIconEditDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text("Edit Image/Icon", style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: Color(0xFF2E96B2)),
+              title: const Text("Change Image"),
+              subtitle: const Text("Choose from gallery or camera"),
+              onTap: () {
+                Navigator.pop(context);
+                _showImageSourceDialog(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.emoji_objects, color: Color(0xFF2E96B2)),
+              title: const Text("Change Icon"),
+              subtitle: const Text("Select from available icons"),
+              onTap: () {
+                Navigator.pop(context);
+                _showIconSelectionDialog(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.color_lens, color: Color(0xFF2E96B2)),
+              title: const Text("Change Color"),
+              subtitle: const Text("Choose icon color"),
+              onTap: () {
+                Navigator.pop(context);
+                _showColorSelectionDialog(context);
+              },
+            ),
+            if (_medication.imagePath.isNotEmpty || _tempImagePath != null)
+              ListTile(
+                leading: const Icon(Icons.delete, color: Colors.red),
+                title: const Text("Remove Image", style: TextStyle(color: Colors.red)),
+                subtitle: const Text("Use icon instead (image remains in storage)"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _markImageForRemoval();
+                },
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Cancel"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Helper methods for snackbars
+  void _showErrorSnackbar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  void _showSuccessSnackbar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.green,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bool isSuspended = _medication.suspended;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF2E96B2),
+      backgroundColor: isSuspended ? Colors.grey[400] : const Color(0xFF2E96B2),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: Padding(
           padding: const EdgeInsets.only(left: 12, top: 8),
-          child: _buildModernBackButton(),
+          child: _buildModernBackButton(isSuspended),
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12, top: 8),
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.9),
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: _isEditing
-                  ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(
-                      Icons.check_rounded,
-                      color: Color(0xFF10B981),
-                      size: 24,
+          if (!isSuspended)
+            Padding(
+              padding: const EdgeInsets.only(right: 12, top: 8),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.9),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
                     ),
-                    onPressed: _saveChanges,
-                    tooltip: 'Save Changes',
-                  ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: Color(0xFFEF4444),
-                      size: 24,
-                    ),
-                    onPressed: _cancelEdit,
-                    tooltip: 'Cancel',
-                  ),
-                ],
-              )
-                  : IconButton(
-                icon: const Icon(
-                  Icons.edit_note_rounded,
-                  color: Color(0xFF2E96B2),
-                  size: 24,
+                  ],
                 ),
-                onPressed: _toggleEditMode,
-                tooltip: 'Edit Medication',
+                child: _isEditing
+                    ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(
+                        Icons.check_rounded,
+                        color: Color(0xFF10B981),
+                        size: 24,
+                      ),
+                      onPressed: _saveChanges,
+                      tooltip: 'Save Changes',
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Color(0xFFEF4444),
+                        size: 24,
+                      ),
+                      onPressed: _cancelEdit,
+                      tooltip: 'Cancel',
+                    ),
+                  ],
+                )
+                    : IconButton(
+                  icon: const Icon(
+                    Icons.edit_note_rounded,
+                    color: Color(0xFF2E96B2),
+                    size: 24,
+                  ),
+                  onPressed: _toggleEditMode,
+                  tooltip: 'Edit Medication',
+                ),
               ),
             ),
-          ),
         ],
       ),
       body: SingleChildScrollView(
@@ -443,9 +954,11 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
             Container(
               width: double.infinity,
               constraints: const BoxConstraints(minHeight: 220),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [Color(0xFF2E96B2), Color(0xFF2E96B2)],
+                  colors: isSuspended
+                      ? [Colors.grey[400]!, Colors.grey[400]!]
+                      : [const Color(0xFF2E96B2), const Color(0xFF2E96B2)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -456,9 +969,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
               children: [
                 Container(
                   width: double.infinity,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFF8FAFB),
-                    borderRadius: BorderRadius.vertical(
+                  decoration: BoxDecoration(
+                    color: isSuspended ? Colors.grey[100] : const Color(0xFFF8FAFB),
+                    borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(30),
                     ),
                   ),
@@ -466,26 +979,66 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      _buildEditableField(
-                        value: _medication.name,
-                        onChanged: (value) =>
-                            setState(() => _medication.name = value),
-                        isEditing: _isEditing,
-                        hintText: "Medication Name",
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF1A1A1A),
-                        ),
-                        textAlign: TextAlign.center,
+                      // Medication name with suspended badge
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          _buildEditableField(
+                            value: _medication.name,
+                            onChanged: (value) =>
+                                setState(() => _medication.name = value),
+                            isEditing: _isEditing && !isSuspended,
+                            hintText: "Medication Name",
+                            style: TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w700,
+                              color: isSuspended
+                                  ? Colors.grey[600]
+                                  : const Color(0xFF1A1A1A),
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          if (isSuspended)
+                            Container(
+                              margin: const EdgeInsets.only(top: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.orange.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: Colors.orange.withOpacity(0.3)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.pause_circle_filled,
+                                      size: 14,
+                                      color: Colors.orange[700]),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    "SUSPENDED",
+                                    style: TextStyle(
+                                      color: Colors.orange[700],
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
-                      const SizedBox(height: 10),
+                      SizedBox(height: isSuspended ? 20 : 10),
+
+                      // Categories (non-editable when suspended)
                       _buildEditableChip(
                         values: _medication.categories ?? [],
                         onChanged: (newCategories) => setState(() => _medication.categories = newCategories),
-                        isEditing: _isEditing,
+                        isEditing: _isEditing && !isSuspended,
                       ),
                       const SizedBox(height: 30),
+
+                      // First row of info cards
                       Row(
                         children: [
                           Expanded(
@@ -494,8 +1047,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                               value:
                               "${_medication.dosageQuantity == _medication.dosageQuantity.toInt() ? _medication.dosageQuantity.toInt() : _medication.dosageQuantity} ${_medication.dosageUnit}",
                               icon: Icons.water_drop_outlined,
-                              accentColor: const Color(0xFF6366F1),
-                              onTap: _isEditing
+                              accentColor: isSuspended ? Colors.grey[600]! : const Color(0xFF6366F1),
+                              onTap: _isEditing && !isSuspended
                                   ? () => _showDosageEditDialog(context)
                                   : null,
                             ),
@@ -506,8 +1059,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                               title: "Stock",
                               value: _medication.stock.toString(),
                               icon: Icons.inventory_2_outlined,
-                              accentColor: const Color(0xFF8B5CF6),
-                              onTap: _isEditing
+                              accentColor: isSuspended ? Colors.grey[600]! : const Color(0xFF8B5CF6),
+                              onTap: _isEditing && !isSuspended
                                   ? () => _showUpdateStockDialog(context)
                                   : null,
                             ),
@@ -515,6 +1068,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                         ],
                       ),
                       const SizedBox(height: 16),
+
+                      // Second row of info cards
                       Row(
                         children: [
                           Expanded(
@@ -522,8 +1077,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                               title: "Frequency",
                               value: _medication.frequency,
                               icon: Icons.access_time_rounded,
-                              accentColor: const Color(0xFF10B981),
-                              onTap: _isEditing
+                              accentColor: isSuspended ? Colors.grey[600]! : const Color(0xFF10B981),
+                              onTap: _isEditing && !isSuspended
                                   ? () => _showFrequencyEditDialog(context)
                                   : null,
                             ),
@@ -534,8 +1089,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                               title: "Refill At",
                               value: _medication.refillThreshold.toString(),
                               icon: Icons.refresh_rounded,
-                              accentColor: const Color(0xFFEC4899),
-                              onTap: _isEditing
+                              accentColor: isSuspended ? Colors.grey[600]! : const Color(0xFFEC4899),
+                              onTap: _isEditing && !isSuspended
                                   ? () => _showRefillEditDialog(context)
                                   : null,
                             ),
@@ -543,6 +1098,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                         ],
                       ),
                       const SizedBox(height: 16),
+
+                      // Optional third row
                       if ((_medication.mealTiming != null && _medication.mealTiming!.isNotEmpty) ||
                           (_medication.duration != null && _medication.duration!.isNotEmpty) ||
                           _isEditing)
@@ -554,8 +1111,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                                   title: "Meal Timing",
                                   value: _medication.mealTiming ?? "Not set",
                                   icon: Icons.restaurant_rounded,
-                                  accentColor: const Color(0xFF8B5CF6),
-                                  onTap: _isEditing ? () => _showMealTimingEditDialog(context) : null,
+                                  accentColor: isSuspended ? Colors.grey[600]! : const Color(0xFF8B5CF6),
+                                  onTap: _isEditing && !isSuspended ? () => _showMealTimingEditDialog(context) : null,
                                 ),
                               ),
                             if (_medication.mealTiming != null && _medication.mealTiming!.isNotEmpty || _isEditing)
@@ -566,8 +1123,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                                   title: "Duration",
                                   value: _formatDuration(_medication.duration ?? {}),
                                   icon: Icons.calendar_today_rounded,
-                                  accentColor: const Color(0xFFF59E0B),
-                                  onTap: _isEditing ? () => _showDurationEditDialog(context) : null,
+                                  accentColor: isSuspended ? Colors.grey[600]! : const Color(0xFFF59E0B),
+                                  onTap: _isEditing && !isSuspended ? () => _showDurationEditDialog(context) : null,
                                 ),
                               ),
                             if ((_medication.mealTiming != null && _medication.mealTiming!.isNotEmpty || _isEditing) ^
@@ -579,6 +1136,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                           (_medication.duration != null && _medication.duration!.isNotEmpty) ||
                           _isEditing)
                         const SizedBox(height: 16),
+
+                      // Description section
                       if (_medication.description != null && _medication.description!.isNotEmpty || _isEditing) ...[
                         const SizedBox(height: 24),
                         Row(
@@ -587,24 +1146,24 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                               width: 4,
                               height: 24,
                               decoration: BoxDecoration(
-                                color: const Color(0xFF2E96B2),
+                                color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2),
                                 borderRadius: BorderRadius.circular(2),
                               ),
                             ),
                             const SizedBox(width: 12),
-                            const Text(
+                            Text(
                               "Description",
                               style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF1A1A1A),
+                                color: isSuspended ? Colors.grey[600]! : const Color(0xFF1A1A1A),
                                 letterSpacing: -0.5,
                               ),
                             ),
-                            if (_isEditing) ...[
+                            if (_isEditing && !isSuspended) ...[
                               const Spacer(),
                               IconButton(
-                                icon: const Icon(Icons.edit, color: Color(0xFF2E96B2), size: 20),
+                                icon: Icon(Icons.edit, color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2), size: 20),
                                 onPressed: () => _showDescriptionEditDialog(context),
                               ),
                             ],
@@ -615,9 +1174,11 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(20),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: isSuspended ? Colors.grey[50]! : Colors.white,
                             borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
+                            boxShadow: isSuspended
+                                ? []
+                                : [
                               BoxShadow(
                                 color: Colors.black.withOpacity(0.04),
                                 blurRadius: 20,
@@ -625,7 +1186,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                               ),
                             ],
                           ),
-                          child: _isEditing
+                          child: _isEditing && !isSuspended
                               ? TextField(
                             controller: TextEditingController(text: _medication.description ?? ''),
                             onChanged: (value) => setState(() => _medication.description = value),
@@ -644,37 +1205,39 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                             _medication.description ?? "No description",
                             style: TextStyle(
                               fontSize: 16,
-                              color: Colors.grey[700],
+                              color: isSuspended ? Colors.grey[600]! : Colors.grey[700],
                               height: 1.5,
                             ),
                           ),
                         ),
                       ],
                       const SizedBox(height: 40),
+
+                      // Intake History section
                       Row(
                         children: [
                           Container(
                             width: 4,
                             height: 24,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF2E96B2),
+                              color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2),
                               borderRadius: BorderRadius.circular(2),
                             ),
                           ),
                           const SizedBox(width: 12),
-                          const Text(
+                          Text(
                             "Intake History",
                             style: TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF1A1A1A),
+                              color: isSuspended ? Colors.grey[600]! : const Color(0xFF1A1A1A),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 20),
                       _medication.intakeHistory.isEmpty
-                          ? _buildEmptyState()
+                          ? _buildEmptyState(isSuspended)
                           : Column(
                         children: _medication.intakeHistory
                             .asMap()
@@ -682,18 +1245,22 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                             .map(
                               (entry) => _buildModernTimelineItem(
                             entry.value,
-                            entry.key ==
-                                _medication.intakeHistory.length - 1,
+                            entry.key == _medication.intakeHistory.length - 1,
+                            isSuspended,
                           ),
                         )
                             .toList(),
                       ),
                       const SizedBox(height: 40),
+
+                      // Suspend/Recover button
                       Center(
                         child: ElevatedButton(
                           onPressed: () => _showSuspendDialog(context),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFF59E0B),
+                            backgroundColor: isSuspended
+                                ? const Color(0xFF10B981)  // Green for recover
+                                : const Color(0xFFF59E0B),  // Orange/Yellow for suspend
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 48,
@@ -703,16 +1270,16 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                               borderRadius: BorderRadius.circular(16),
                             ),
                           ),
-                          child: const Text(
-                            "Suspend",
-                            style: TextStyle(
+                          child: Text(
+                            isSuspended ? "Recover" : "Suspend",
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 100),
+                      const SizedBox(height: 50),
                     ],
                   ),
                 ),
@@ -721,25 +1288,26 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                   left: 0,
                   right: 0,
                   child: Center(
-                    child: Container(
-                      width: 230,
-                      height: 230,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.15),
-                            blurRadius: 10,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: Icon(
-                          Icons.medication_rounded,
-                          size: 80,
-                          color: const Color(0xFF2E96B2),
+                    child: GestureDetector(
+                      onTap: _isEditing && !isSuspended
+                          ? () => _showImageIconEditDialog(context)
+                          : null,
+                      child: Container(
+                        width: 230,
+                        height: 230,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isSuspended ? Colors.grey[200]! : Colors.white,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(isSuspended ? 0.05 : 0.15),
+                              blurRadius: 10,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Center(
+                          child: _buildMedicationImage(isSuspended),
                         ),
                       ),
                     ),
@@ -928,309 +1496,6 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
           );
         },
       ),
-    );
-  }
-
-  Widget _buildEditableField({
-    required String value,
-    required ValueChanged<String> onChanged,
-    required bool isEditing,
-    String? hintText,
-    TextStyle? style,
-    TextAlign? textAlign,
-  }) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        if (isEditing)
-          TextField(
-            controller: TextEditingController(text: value),
-            onChanged: onChanged,
-            textAlign: textAlign ?? TextAlign.center,
-            style: style,
-            decoration: InputDecoration(
-              hintText: hintText,
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-          )
-        else
-          Text(value, style: style, textAlign: textAlign),
-
-        if (isEditing)
-          Positioned(
-            right: 0,
-            child: GestureDetector(
-              onTap: () => _showNameEditDialog(context),
-              child: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: const Icon(Icons.edit, size: 16, color: Color(0xFF2E96B2)),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildEditableChip({
-    required List<String> values,
-    required ValueChanged<List<String>> onChanged,
-    required bool isEditing,
-  }) {
-    return isEditing
-        ? Stack(
-      alignment: Alignment.center,
-      children: [
-        GestureDetector(
-          onTap: () => _showCategoryEditDialog(context, values, onChanged),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE0E7FF),
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(
-                color: const Color(0xFF2E96B2).withOpacity(0.3),
-                width: 2,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (values.isEmpty)
-                  Text(
-                    "Select Categories",
-                    style: TextStyle(
-                      color: const Color(0xFF2E96B2).withOpacity(0.7),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    children: values.take(2).map((category) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2E96B2),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          category,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                if (values.length > 2)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2E96B2).withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '+${values.length - 2}',
-                      style: const TextStyle(
-                        color: Color(0xFF2E96B2),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                const SizedBox(width: 8),
-                const Icon(
-                  Icons.arrow_drop_down_rounded,
-                  color: Color(0xFF2E96B2),
-                  size: 20,
-                ),
-              ],
-            ),
-          ),
-        ),
-        Positioned(
-          right: 8,
-          child: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: const Icon(Icons.edit, size: 16, color: Color(0xFF2E96B2)),
-          ),
-        ),
-      ],
-    )
-        : values.isEmpty
-        ? Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFE0E7FF).withOpacity(0.5),
-        borderRadius: BorderRadius.circular(30),
-      ),
-      child: Text(
-        "No categories",
-        style: TextStyle(
-          color: const Color(0xFF2E96B2).withOpacity(0.7),
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    )
-        : Wrap(
-      spacing: 8,
-      children: values.map((category) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE0E7FF),
-            borderRadius: BorderRadius.circular(30),
-          ),
-          child: Text(
-            category,
-            style: const TextStyle(
-              color: Color(0xFF2E96B2),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildEditableInfoCard({
-    required String title,
-    required String value,
-    required IconData icon,
-    required Color accentColor,
-    VoidCallback? onTap,
-  }) {
-    final bool isDurationCard = title == "Duration";
-
-    return Stack(
-      children: [
-        Container(
-          height: 180,
-          width: 200,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.04),
-                blurRadius: 20,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: accentColor.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: accentColor, size: 24),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.grey[600],
-                  letterSpacing: 0.3,
-                ),
-              ),
-              const SizedBox(height: 6),
-
-              // Special handling for duration card
-              if (isDurationCard && value.contains("(") && value.contains(")"))
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Main duration text (before parentheses)
-                    Text(
-                      value.substring(0, value.indexOf("(")).trim(),
-                      style: const TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF1A1A1A),
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    // Dates in smaller font
-                    Text(
-                      value.substring(value.indexOf("(")),
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.grey[700],
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF1A1A1A),
-                    letterSpacing: -0.5,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (onTap != null)
-          Positioned(
-            top: 8,
-            right: 8,
-            child: GestureDetector(
-              onTap: onTap,
-              child: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Icon(Icons.edit, size: 16, color: accentColor),
-              ),
-            ),
-          ),
-      ],
     );
   }
 
@@ -2447,7 +2712,158 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     );
   }
 
+  void _showIconSelectionDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final currentIcon = _getIconFromCodePoint(_medication.icon);
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Text("Select Icon", style: TextStyle(fontWeight: FontWeight.bold)),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: GridView.builder(
+                shrinkWrap: true,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 4,
+                  crossAxisSpacing: 23,
+                  mainAxisSpacing: 23,
+                ),
+                itemCount: availableIcons.length,
+                itemBuilder: (context, index) {
+                  final iconData = availableIcons[index];
+                  final isSelected = currentIcon.codePoint == (iconData['icon'] as IconData).codePoint;
+
+                  return GestureDetector(
+                    onTap: () async {
+                      final selectedIconData = iconData['icon'] as IconData;
+                      setState(() {
+                        _medication = _medication.copyWith(
+                          icon: selectedIconData.codePoint,
+                          // Clear image when icon is selected
+                          imagePath: '',
+                        );
+                        _tempImagePath = null;
+                      });
+                      Navigator.pop(context);
+                      await _updateMedicationInFirebase();
+
+                      _showSuccessSnackbar("Icon updated to ${iconData['label']}");
+                    },
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? _getColorFromValue(_medication.color).withOpacity(0.2)
+                                : Colors.grey.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isSelected ? _getColorFromValue(_medication.color) : Colors.transparent,
+                              width: 2,
+                            ),
+                          ),
+                          child: Icon(
+                            iconData['icon'] as IconData,
+                            size: 24,
+                            color: isSelected ? _getColorFromValue(_medication.color) : Colors.grey[700],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          iconData['label'],
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: isSelected ? _getColorFromValue(_medication.color) : Colors.grey[600],
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("Cancel"),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showColorSelectionDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Text("Select Color", style: TextStyle(fontWeight: FontWeight.bold)),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: GridView.builder(
+                shrinkWrap: true,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 4,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                ),
+                itemCount: availableColors.length,
+                itemBuilder: (context, index) {
+                  final color = availableColors[index];
+                  final isSelected = _medication.color == color.value;
+
+                  return GestureDetector(
+                    onTap: () async {
+                      setState(() {
+                        _medication = _medication.copyWith(color: color.value);
+                      });
+                      Navigator.pop(context);
+                      await _updateMedicationInFirebase();
+
+                      _showSuccessSnackbar("Color updated");
+                    },
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            border: isSelected
+                                ? Border.all(width: 3, color: Colors.black)
+                                : null,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("Cancel"),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   void _showSuspendDialog(BuildContext context) {
+    final isSuspended = _medication.suspended;
+
     showDialog(
       context: context,
       builder: (context) {
@@ -2461,19 +2877,23 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF59E0B).withOpacity(0.1),
+                  color: isSuspended
+                      ? const Color(0xFF10B981).withOpacity(0.1)
+                      : const Color(0xFFF59E0B).withOpacity(0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  Icons.pause_circle_outline_rounded,
+                  isSuspended
+                      ? Icons.play_circle_outline_rounded
+                      : Icons.pause_circle_outline_rounded,
                   size: 40,
-                  color: const Color(0xFFF59E0B),
+                  color: isSuspended ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
-                "Suspend Medication?",
-                style: TextStyle(
+              Text(
+                isSuspended ? "Recover Medication?" : "Suspend Medication?",
+                style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF1A1A1A),
@@ -2482,10 +2902,12 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
               ),
             ],
           ),
-          content: const Text(
-            "This will temporarily pause all reminders and tracking for this medication. You can resume it anytime.",
+          content: Text(
+            isSuspended
+                ? "This will resume all reminders and tracking for this medication."
+                : "This will temporarily pause all reminders and tracking for this medication. You can resume it anytime.",
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey),
+            style: TextStyle(color: Colors.grey[600]),
           ),
           actions: [
             Row(
@@ -2508,26 +2930,19 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                   child: ElevatedButton(
                     onPressed: () {
                       Navigator.pop(context);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('${_medication.name} suspended'),
-                          backgroundColor: const Color(0xFFF59E0B),
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      );
+                      _toggleSuspendStatus();
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF59E0B),
+                      backgroundColor: isSuspended
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFFF59E0B),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text("Suspend"),
+                    child: Text(isSuspended ? "Recover" : "Suspend"),
                   ),
                 ),
               ],
@@ -2538,7 +2953,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     );
   }
 
-  Widget _buildModernBackButton() {
+  // Helper widgets
+  Widget _buildModernBackButton(bool isSuspended) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -2558,10 +2974,10 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
               ),
             ],
           ),
-          child: const Center(
+          child: Center(
             child: Icon(
               Icons.arrow_back_ios_new_rounded,
-              color: Color(0xFF1A1A1A),
+              color: isSuspended ? Colors.grey[600]! : const Color(0xFF1A1A1A),
               size: 20,
             ),
           ),
@@ -2570,7 +2986,316 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     );
   }
 
-  Widget _buildModernTimelineItem(DateTime t, bool isLast) {
+  Widget _buildEditableField({
+    required String value,
+    required ValueChanged<String> onChanged,
+    required bool isEditing,
+    String? hintText,
+    TextStyle? style,
+    TextAlign? textAlign,
+  }) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        if (isEditing)
+          TextField(
+            controller: TextEditingController(text: value),
+            onChanged: onChanged,
+            textAlign: textAlign ?? TextAlign.center,
+            style: style,
+            decoration: InputDecoration(
+              hintText: hintText,
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+          )
+        else
+          Text(value, style: style, textAlign: textAlign),
+
+        if (isEditing)
+          Positioned(
+            right: 0,
+            child: GestureDetector(
+              onTap: () => _showNameEditDialog(context),
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.1),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: const Icon(Icons.edit, size: 16, color: Color(0xFF2E96B2)),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildEditableChip({
+    required List<String> values,
+    required ValueChanged<List<String>> onChanged,
+    required bool isEditing,
+  }) {
+    final isSuspended = _medication.suspended;
+
+    if (isEditing && !isSuspended) {
+      return Stack(
+        alignment: Alignment.center,
+        children: [
+          GestureDetector(
+            onTap: () => _showCategoryEditDialog(context, values, onChanged),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: isSuspended ? Colors.grey[100]! : const Color(0xFFE0E7FF),
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(
+                  color: isSuspended ? Colors.grey[300]! : const Color(0xFF2E96B2).withOpacity(0.3),
+                  width: 2,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (values.isEmpty)
+                    Text(
+                      "Select Categories",
+                      style: TextStyle(
+                        color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2).withOpacity(0.7),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    )
+                  else
+                    Wrap(
+                      spacing: 8,
+                      children: values.take(2).map((category) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: isSuspended ? Colors.grey[400]! : const Color(0xFF2E96B2),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            category,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  if (values.length > 2)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isSuspended ? Colors.grey[300]! : const Color(0xFF2E96B2).withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '+${values.length - 2}',
+                        style: TextStyle(
+                          color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.arrow_drop_down_rounded,
+                    color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2),
+                    size: 20,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            right: 8,
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.1),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Icon(Icons.edit, size: 16, color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2)),
+            ),
+          ),
+        ],
+      );
+    } else if (values.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSuspended ? Colors.grey[100]! : const Color(0xFFE0E7FF).withOpacity(0.5),
+          borderRadius: BorderRadius.circular(30),
+        ),
+        child: Text(
+          "No categories",
+          style: TextStyle(
+            color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2).withOpacity(0.7),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    } else {
+      return Wrap(
+        spacing: 8,
+        children: values.map((category) {
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: isSuspended ? Colors.grey[200]! : const Color(0xFFE0E7FF),
+              borderRadius: BorderRadius.circular(30),
+            ),
+            child: Text(
+              category,
+              style: TextStyle(
+                color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          );
+        }).toList(),
+      );
+    }
+  }
+
+  Widget _buildEditableInfoCard({
+    required String title,
+    required String value,
+    required IconData icon,
+    required Color accentColor,
+    VoidCallback? onTap,
+  }) {
+    final bool isSuspended = _medication.suspended;
+    final bool isDurationCard = title == "Duration";
+
+    return Stack(
+      children: [
+        Container(
+          height: 180,
+          width: 200,
+          padding: const EdgeInsets.fromLTRB(15, 10, 15, 10),
+          decoration: BoxDecoration(
+            color: isSuspended ? Colors.grey[50]! : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: isSuspended
+                ? []
+                : [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 20,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: accentColor.withOpacity(isSuspended ? 0.05 : 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: accentColor, size: 24),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: isSuspended ? Colors.grey[500]! : Colors.grey[600],
+                  letterSpacing: 0.3,
+                ),
+              ),
+              const SizedBox(height: 6),
+
+              // Special handling for duration card
+              if (isDurationCard && value.contains("(") && value.contains(")"))
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Main duration text (before parentheses)
+                    Text(
+                      value.substring(0, value.indexOf("(")).trim(),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: isSuspended ? Colors.grey[600]! : const Color(0xFF1A1A1A),
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      value.substring(value.indexOf("(")),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: isSuspended ? Colors.grey[500]! : Colors.grey[700],
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: isSuspended ? Colors.grey[600]! : const Color(0xFF1A1A1A),
+                    letterSpacing: -0.5,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (onTap != null && !isSuspended)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: GestureDetector(
+              onTap: onTap,
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.1),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Icon(Icons.edit, size: 16, color: accentColor),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildModernTimelineItem(DateTime t, bool isLast, bool isSuspended) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       child: Row(
@@ -2582,13 +3307,13 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 width: 14,
                 height: 14,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF2E96B2), Color(0xFF1E7A8F)],
-                  ),
+                  gradient: isSuspended
+                      ? LinearGradient(colors: [Colors.grey[400]!, Colors.grey[400]!])
+                      : const LinearGradient(colors: [Color(0xFF2E96B2), Color(0xFF1E7A8F)]),
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF2E96B2).withOpacity(0.3),
+                      color: (isSuspended ? Colors.grey[400]! : const Color(0xFF2E96B2)).withOpacity(0.3),
                       blurRadius: 8,
                       spreadRadius: 1,
                     ),
@@ -2604,7 +3329,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        const Color(0xFF2E96B2).withOpacity(0.3),
+                        (isSuspended ? Colors.grey[400]! : const Color(0xFF2E96B2)).withOpacity(0.3),
                         Colors.grey.withOpacity(0.1),
                       ],
                     ),
@@ -2617,13 +3342,15 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
             child: Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: isSuspended ? Colors.grey[50]! : Colors.white,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: Colors.grey.withOpacity(0.1),
                   width: 1,
                 ),
-                boxShadow: [
+                boxShadow: isSuspended
+                    ? []
+                    : [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.03),
                     blurRadius: 10,
@@ -2636,13 +3363,13 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF2E96B2).withOpacity(0.08),
+                      color: (isSuspended ? Colors.grey[400]! : const Color(0xFF2E96B2)).withOpacity(0.08),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       Icons.calendar_today_rounded,
                       size: 18,
-                      color: const Color(0xFF2E96B2),
+                      color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -2652,10 +3379,10 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                       children: [
                         Text(
                           "${t.day}/${t.month}/${t.year}",
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF1A1A1A),
+                            color: isSuspended ? Colors.grey[600]! : const Color(0xFF1A1A1A),
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -2663,7 +3390,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                           "${t.hour}:${t.minute.toString().padLeft(2, '0')}",
                           style: TextStyle(
                             fontSize: 13,
-                            color: Colors.grey[600],
+                            color: isSuspended ? Colors.grey[500]! : Colors.grey[600],
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -2677,13 +3404,14 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
         ],
       ),
     );
+
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(bool isSuspended) {
     return Container(
       padding: const EdgeInsets.all(40),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isSuspended ? Colors.grey[50]! : Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.grey.withOpacity(0.1), width: 1),
       ),

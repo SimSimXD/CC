@@ -1,4 +1,3 @@
-// medicationModel.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../database/medication_database.dart';
 
@@ -9,7 +8,7 @@ class Medication {
   double dosageQuantity;
   String dosageUnit;
   String dosageForm;
-  String? dosageStrength; // Add this field
+  String? dosageStrength;
   String frequency;
   String mealTiming;
   Map<String, dynamic> duration;
@@ -21,8 +20,8 @@ class Medication {
   int? icon;
   int? color;
   String imagePath;
-
-  // New fields for enhanced database
+  bool suspended;
+  DateTime? suspendedDate; // ADDED: Date when medication was suspended
   String? medicationDatabaseId;
   List<String>? availableDosages;
   List<String>? availableForms;
@@ -37,7 +36,7 @@ class Medication {
     required this.dosageQuantity,
     required this.dosageUnit,
     required this.dosageForm,
-    this.dosageStrength, // Add to constructor
+    this.dosageStrength,
     required this.frequency,
     required this.mealTiming,
     required this.duration,
@@ -49,6 +48,8 @@ class Medication {
     this.icon,
     this.color,
     required this.imagePath,
+    this.suspended = false,
+    this.suspendedDate, // ADDED: Default to null
     this.medicationDatabaseId,
     this.availableDosages,
     this.availableForms,
@@ -72,7 +73,7 @@ class Medication {
       dosageQuantity: numericStrength ?? 1.0,
       dosageUnit: entry.strengthUnit,
       dosageForm: defaultDosage.form,
-      dosageStrength: entry.numericStrength?.toString() ?? '', // Add this
+      dosageStrength: entry.numericStrength?.toString() ?? '',
       frequency: entry.frequencyOptions.isNotEmpty
           ? entry.frequencyOptions.first
           : 'Once daily',
@@ -86,9 +87,14 @@ class Medication {
       icon: null,
       color: null,
       imagePath: '',
+      suspended: false,
+      suspendedDate: null, // ADDED: Initially null
       medicationDatabaseId: entry.name,
       availableDosages: entry.dosageOptions.map((opt) => opt.strength).toList(),
-      availableForms: entry.dosageOptions.map((opt) => opt.form).toSet().toList(),
+      availableForms: entry.dosageOptions
+          .map((opt) => opt.form)
+          .toSet()
+          .toList(),
       databaseEntry: entry.toMap(),
       dataSource: entry.source,
       requiresMeal: entry.requiresMeal,
@@ -104,18 +110,24 @@ class Medication {
       'dosageQuantity': dosageQuantity,
       'dosageUnit': dosageUnit,
       'dosageForm': dosageForm,
-      'dosageStrength': dosageStrength, // Add to map
+      'dosageStrength': dosageStrength,
       'frequency': frequency,
       'mealTiming': mealTiming,
       'duration': duration,
       'stock': stock,
       'refillThreshold': refillThreshold,
       'categories': categories,
-      'intakeHistory': intakeHistory.map((dt) => Timestamp.fromDate(dt)).toList(),
+      'intakeHistory': intakeHistory
+          .map((dt) => Timestamp.fromDate(dt))
+          .toList(),
       'description': description,
       'icon': icon,
       'color': color,
       'imagePath': imagePath,
+      'suspended': suspended,
+      'suspendedDate': suspendedDate != null
+          ? Timestamp.fromDate(suspendedDate!)
+          : null, // ADDED: Convert to Firestore timestamp
       'medicationDatabaseId': medicationDatabaseId,
       'availableDosages': availableDosages,
       'availableForms': availableForms,
@@ -148,12 +160,12 @@ class Medication {
     }
 
     // Helper function to safely convert to bool
-    bool? safeToBool(dynamic value) {
-      if (value == null) return null;
+    bool safeToBool(dynamic value, [bool defaultValue = false]) {
+      if (value == null) return defaultValue;
       if (value is bool) return value;
       if (value is String) return value.toLowerCase() == 'true';
       if (value is int) return value == 1;
-      return null;
+      return defaultValue;
     }
 
     // Handle intakeHistory conversion
@@ -170,10 +182,31 @@ class Medication {
       }).toList();
     }
 
+    // Handle suspendedDate conversion - ADDED
+    DateTime? suspendedDate;
+    try {
+      if (map['suspendedDate'] != null) {
+        if (map['suspendedDate'] is Timestamp) {
+          suspendedDate = (map['suspendedDate'] as Timestamp).toDate();
+        } else if (map['suspendedDate'] is Map<String, dynamic> &&
+            map['suspendedDate']?['_seconds'] != null) {
+          final tsMap = map['suspendedDate'] as Map<String, dynamic>;
+          suspendedDate = DateTime.fromMillisecondsSinceEpoch(
+            tsMap['_seconds'] * 1000 + (tsMap['_nanoseconds'] ?? 0) ~/ 1000000,
+          );
+        }
+      }
+    } catch (e) {
+      print('Error parsing suspendedDate: $e');
+      suspendedDate = null;
+    }
+
     // Safely parse duration - ensure value is int (matching your declaration)
     Map<String, dynamic> duration;
     try {
-      duration = Map<String, dynamic>.from(map['duration'] ?? {'value': 0, 'type': 'Ongoing'});
+      duration = Map<String, dynamic>.from(
+        map['duration'] ?? {'value': 0, 'type': 'Ongoing'},
+      );
       // Ensure value is int since you declared duration value as int in your front-end
       if (duration['value'] != null) {
         duration['value'] = safeToInt(duration['value'], 0);
@@ -193,7 +226,8 @@ class Medication {
     // Safely parse availableDosages
     List<String>? availableDosages;
     try {
-      availableDosages = map['availableDosages'] != null && map['availableDosages'] is List
+      availableDosages =
+      map['availableDosages'] != null && map['availableDosages'] is List
           ? List<String>.from(map['availableDosages'])
           : null;
     } catch (e) {
@@ -203,7 +237,8 @@ class Medication {
     // Safely parse availableForms
     List<String>? availableForms;
     try {
-      availableForms = map['availableForms'] != null && map['availableForms'] is List
+      availableForms =
+      map['availableForms'] != null && map['availableForms'] is List
           ? List<String>.from(map['availableForms'])
           : null;
     } catch (e) {
@@ -234,18 +269,23 @@ class Medication {
       dosageQuantity: safeToDouble(map['dosageQuantity'], 1.0),
       dosageUnit: map['dosageUnit']?.toString() ?? 'mg',
       dosageForm: map['dosageForm']?.toString() ?? 'Tablet',
-      dosageStrength: map['dosageStrength']?.toString(), // Load from map
+      dosageStrength: map['dosageStrength']?.toString(),
       frequency: map['frequency']?.toString() ?? 'Once daily',
       mealTiming: map['mealTiming']?.toString() ?? 'After meal',
       duration: duration,
-      stock: safeToInt(map['stock'], 0),  // Use safeToInt for int type
-      refillThreshold: safeToInt(map['refillThreshold'], 10), // Use safeToInt for int type
+      stock: safeToInt(map['stock'], 0),
+      refillThreshold: safeToInt(
+        map['refillThreshold'],
+        10,
+      ),
       categories: categories,
       intakeHistory: intakeHistory,
       description: map['description']?.toString(),
       icon: parseIcon(map['icon']),
       color: parseColor(map['color']),
       imagePath: map['imagePath']?.toString() ?? '',
+      suspended: safeToBool(map['suspended'], false),
+      suspendedDate: suspendedDate, // ADDED: Include in constructor
       medicationDatabaseId: map['medicationDatabaseId']?.toString(),
       availableDosages: availableDosages,
       availableForms: availableForms,
@@ -265,7 +305,7 @@ class Medication {
     double? dosageQuantity,
     String? dosageUnit,
     String? dosageForm,
-    String? dosageStrength, // Add this
+    String? dosageStrength,
     String? frequency,
     String? mealTiming,
     Map<String, dynamic>? duration,
@@ -277,6 +317,8 @@ class Medication {
     int? icon,
     int? color,
     String? imagePath,
+    bool? suspended,
+    DateTime? suspendedDate, // ADDED: suspendedDate parameter
     String? medicationDatabaseId,
     List<String>? availableDosages,
     List<String>? availableForms,
@@ -291,7 +333,7 @@ class Medication {
       dosageQuantity: dosageQuantity ?? this.dosageQuantity,
       dosageUnit: dosageUnit ?? this.dosageUnit,
       dosageForm: dosageForm ?? this.dosageForm,
-      dosageStrength: dosageStrength ?? this.dosageStrength, // Add this
+      dosageStrength: dosageStrength ?? this.dosageStrength,
       frequency: frequency ?? this.frequency,
       mealTiming: mealTiming ?? this.mealTiming,
       duration: duration ?? this.duration,
@@ -303,6 +345,8 @@ class Medication {
       icon: icon ?? this.icon,
       color: color ?? this.color,
       imagePath: imagePath ?? this.imagePath,
+      suspended: suspended ?? this.suspended,
+      suspendedDate: suspendedDate ?? this.suspendedDate, // ADDED: Include suspendedDate
       medicationDatabaseId: medicationDatabaseId ?? this.medicationDatabaseId,
       availableDosages: availableDosages ?? this.availableDosages,
       availableForms: availableForms ?? this.availableForms,
@@ -310,5 +354,37 @@ class Medication {
       dataSource: dataSource ?? this.dataSource,
       requiresMeal: requiresMeal ?? this.requiresMeal,
     );
+  }
+
+  // Helper method to toggle suspended status with date
+  Medication toggleSuspended({DateTime? date}) {
+    return copyWith(
+      suspended: !suspended,
+      suspendedDate: !suspended ? (date ?? DateTime.now()) : null,
+    );
+  }
+
+  // Helper method to get suspension status text
+  String get suspensionStatus {
+    if (!suspended) return 'Active';
+    if (suspendedDate != null) {
+      return 'Suspended on ${suspendedDate!.toLocal().toString().split(' ')[0]}';
+    }
+    return 'Suspended';
+  }
+
+  // Check if medication was suspended recently (within last 7 days)
+  bool get isRecentlySuspended {
+    if (!suspended || suspendedDate == null) return false;
+    final now = DateTime.now();
+    final sevenDaysAgo = now.subtract(Duration(days: 7));
+    return suspendedDate!.isAfter(sevenDaysAgo);
+  }
+
+  // Get days since suspension
+  int? get daysSinceSuspension {
+    if (!suspended || suspendedDate == null) return null;
+    final now = DateTime.now();
+    return now.difference(suspendedDate!).inDays;
   }
 }
