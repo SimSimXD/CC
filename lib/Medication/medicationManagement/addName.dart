@@ -182,14 +182,17 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
         title: Row(
           children: [
             SizedBox(width: 10),
-            Text('Add Custom Medication'),
+            Text('Add Custom Medication',style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),),
           ],
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Enter medication name:'),
-            SizedBox(height: 16),
+            SizedBox(height: 17),
             TextField(
               controller: controller,
               autofocus: true,
@@ -217,7 +220,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
             style: ElevatedButton.styleFrom(
               backgroundColor: Color(0xFF2E96B2),
             ),
-            child: Text('Add'),
+            child: Text('Add', style: TextStyle(color: Colors.white),),
           ),
         ],
       ),
@@ -256,7 +259,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                       const Spacer(flex: 2),
                     ],
                   ),
-                  const SizedBox(height: 50),
+                  const SizedBox(height: 30),
                   const Text("What med would you like to add?", style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)),
                 ],
               ),

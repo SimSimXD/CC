@@ -18,7 +18,7 @@ class StartPage extends StatelessWidget {
 
               // LOGO
               Image.asset(
-                'assets/images/logo-only.png',      // <-- change to your asset path
+                'assets/images/logo-only.png',
                 width: 447,
                 height: 202,
               ),

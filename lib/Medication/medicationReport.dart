@@ -82,12 +82,6 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
           icon: Icon(Icons.arrow_back_ios_new, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text("Inventory Report",
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 27,
-          ),),
         backgroundColor: Color(0xFF2E96B2),
         elevation: 0,
         actions: [

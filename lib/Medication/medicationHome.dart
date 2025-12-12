@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +19,8 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
   bool _isLoading = true;
   String searchQuery = "";
   String selectedCategory = "All";
+  bool showLowStockOnly = false;
+  bool showSuspendedOnly = false;
 
   @override
   void initState() {
@@ -58,6 +61,166 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     }
   }
 
+  Future<void> _toggleSuspensionStatus(Medication medication) async {
+    try {
+      final User? user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw Exception("No user logged in");
+
+      final newSuspendedStatus = !medication.suspended;
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('medications')
+          .doc(medication.id)
+          .update({
+        'suspended': newSuspendedStatus,
+        'suspendedDate': newSuspendedStatus ? Timestamp.now() : null,
+      });
+
+      await _loadMedications();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            "${medication.name} ${newSuspendedStatus ? 'suspended' : 'activated'}",
+          ),
+          backgroundColor: newSuspendedStatus ? Colors.orange : Colors.green,
+        ),
+      );
+    } catch (e) {
+      print("Error updating suspension status: $e");
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Failed to update medication status"),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  // Method to get IconData from stored icon code point
+  IconData _getIconFromCodePoint(int? codePoint) {
+    if (codePoint == null) return Icons.medication; // Default icon
+
+    // Try to get from code point
+    try {
+      return IconData(codePoint, fontFamily: 'MaterialIcons');
+    } catch (e) {
+      print("Error loading icon from code point: $e");
+      return Icons.medication; // Fallback to default icon
+    }
+  }
+
+  // Method to get Color from stored color value
+  Color _getColorFromValue(int? colorValue) {
+    if (colorValue == null) return const Color(0xFF2E96B2); // Default blue color
+
+    try {
+      return Color(colorValue);
+    } catch (e) {
+      print("Error loading color from value: $e");
+      return const Color(0xFF2E96B2); // Fallback to default color
+    }
+  }
+
+  // Method to build medication image/icon with minimal design
+  Widget _buildMedicationImage(Medication med, bool isSuspended) {
+    // Check for image path first
+    String? imagePathToUse = med.imagePath;
+
+    // Check if imagePath is a network URL
+    if (imagePathToUse.isNotEmpty &&
+        (imagePathToUse.startsWith('http://') || imagePathToUse.startsWith('https://'))) {
+      return Container(
+        width: 65,
+        height: 65,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.network(
+            imagePathToUse,
+            width: 65,
+            height: 65,
+            fit: BoxFit.cover,
+            loadingBuilder: (context, child, loadingProgress) {
+              if (loadingProgress == null) return child;
+              return Center(
+                child: CircularProgressIndicator(
+                  value: loadingProgress.expectedTotalBytes != null
+                      ? loadingProgress.cumulativeBytesLoaded /
+                      loadingProgress.expectedTotalBytes!
+                      : null,
+                  strokeWidth: 2,
+                ),
+              );
+            },
+            errorBuilder: (context, error, stackTrace) {
+              // If image fails to load, show icon
+              return _buildMedicationIcon(med, isSuspended);
+            },
+          ),
+        ),
+      );
+    }
+    // Check if imagePath is a local file path
+    else if (imagePathToUse.isNotEmpty) {
+      try {
+        final file = File(imagePathToUse);
+        if (file.existsSync()) {
+          return Container(
+            width: 65,
+            height: 65,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.file(
+                file,
+                width: 65,
+                height: 65,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  return _buildMedicationIcon(med, isSuspended);
+                },
+              ),
+            ),
+          );
+        } else {
+          return _buildMedicationIcon(med, isSuspended);
+        }
+      } catch (e) {
+        return _buildMedicationIcon(med, isSuspended);
+      }
+    }
+
+    // No image, show icon
+    return _buildMedicationIcon(med, isSuspended);
+  }
+
+  // Method to build medication icon with minimal design
+  Widget _buildMedicationIcon(Medication med, bool isSuspended) {
+    return Container(
+      width: 65,
+      height: 65,
+      decoration: BoxDecoration(
+        color: isSuspended ? Colors.grey[300] : _getColorFromValue(med.color).withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Center(
+        child: Icon(
+          _getIconFromCodePoint(med.icon),
+          size: 40,
+          color: isSuspended ? Colors.grey[600] : _getColorFromValue(med.color),
+        ),
+      ),
+    );
+  }
+
+  // Keep your original category icons for category chips
   IconData getCategoryIcon(String category) {
     switch (category) {
       case "Pain Relief":
@@ -75,6 +238,7 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     }
   }
 
+  // Keep your original category colors for category chips
   Color getCategoryColor(String category) {
     switch (category) {
       case "Pain Relief":
@@ -122,6 +286,166 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     return false;
   }
 
+  void _showFilterMenu() {
+    showModalBottomSheet(
+      context: context,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+      ),
+      builder: (context) {
+        return Container(
+          padding: EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              SizedBox(height: 20),
+              Text(
+                "Filter Medications",
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey[800],
+                ),
+              ),
+              SizedBox(height: 16),
+
+              // Low Stock Filter
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: showLowStockOnly ? Colors.orange.withOpacity(0.1) : Colors.grey.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.warning_amber_rounded,
+                    color: showLowStockOnly ? Colors.orange : Colors.grey,
+                  ),
+                ),
+                title: Text(
+                  "Low Stock Only",
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  "Show medications with low stock",
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
+                trailing: Switch(
+                  value: showLowStockOnly,
+                  activeColor: Colors.orange,
+                  onChanged: (value) {
+                    setState(() {
+                      showLowStockOnly = value;
+                      if (value) showSuspendedOnly = false;
+                    });
+                    Navigator.pop(context);
+                  },
+                ),
+                onTap: () {
+                  setState(() {
+                    showLowStockOnly = !showLowStockOnly;
+                    if (showLowStockOnly) showSuspendedOnly = false;
+                  });
+                  Navigator.pop(context);
+                },
+              ),
+
+              Divider(height: 20),
+
+              // Suspended Filter
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: showSuspendedOnly ? Colors.grey.withOpacity(0.2) : Colors.grey.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.pause_circle_outline,
+                    color: showSuspendedOnly ? Colors.grey[700] : Colors.grey,
+                  ),
+                ),
+                title: Text(
+                  "Suspended Only",
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  "Show suspended medications",
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
+                trailing: Switch(
+                  value: showSuspendedOnly,
+                  activeColor: Colors.grey[700],
+                  onChanged: (value) {
+                    setState(() {
+                      showSuspendedOnly = value;
+                      if (value) showLowStockOnly = false;
+                    });
+                    Navigator.pop(context);
+                  },
+                ),
+                onTap: () {
+                  setState(() {
+                    showSuspendedOnly = !showSuspendedOnly;
+                    if (showSuspendedOnly) showLowStockOnly = false;
+                  });
+                  Navigator.pop(context);
+                },
+              ),
+
+              SizedBox(height: 20),
+
+              // Clear Filters Button
+              if (showLowStockOnly || showSuspendedOnly || selectedCategory != "All")
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        showLowStockOnly = false;
+                        showSuspendedOnly = false;
+                        selectedCategory = "All";
+                      });
+                      Navigator.pop(context);
+                    },
+                    icon: Icon(Icons.clear_all, size: 20),
+                    label: Text("Clear All Filters"),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Color(0xFF2E96B2),
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     var meds = searchMedications(searchQuery);
@@ -134,18 +458,40 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
       ).toList();
     }
 
-    // Sort: critical stock first
+    // Apply low stock filter
+    if (showLowStockOnly) {
+      meds = meds.where((med) => med.stock <= med.refillThreshold).toList();
+    }
+
+    // Apply suspended filter
+    if (showSuspendedOnly) {
+      meds = meds.where((med) => med.suspended).toList();
+    }
+
+    // Sort: suspended first, then critical stock, then low stock
     meds.sort((a, b) {
+      // Suspended medications first
+      if (a.suspended && !b.suspended) return -1;
+      if (!a.suspended && b.suspended) return 1;
+
+      // Then critical stock
       final aCritical = a.stock <= (a.refillThreshold * 0.5);
       final bCritical = b.stock <= (b.refillThreshold * 0.5);
+      if (aCritical && !bCritical) return -1;
+      if (!aCritical && bCritical) return 1;
 
-      if (aCritical && !bCritical) return -1; // a first
-      if (!aCritical && bCritical) return 1;  // b first
-      return 0; // keep original order if both same
+      // Then low stock
+      final aLowStock = a.stock <= a.refillThreshold;
+      final bLowStock = b.stock <= b.refillThreshold;
+      if (aLowStock && !bLowStock) return -1;
+      if (!aLowStock && bLowStock) return 1;
+
+      return 0;
     });
 
     final totalMeds = _medications.length;
     final lowStockCount = _medications.where((m) => m.stock <= m.refillThreshold).length;
+    final suspendedCount = _medications.where((m) => m.suspended).length;
 
     // Dynamically build all category chips
     final allCategories = ["All"] +
@@ -190,13 +536,19 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                           "My Medications",
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 28,
+                            fontSize: 25,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 0.5,
                           ),
                         ),
                         Spacer(),
-                        _buildModernReportButton(),
+                        Row(
+                          children: [
+                            _buildModernFilterButton(),
+                            SizedBox(width: 8),
+                            _buildModernReportButton(),
+                          ],
+                        ),
                       ],
                     ),
                     SizedBox(height: 24),
@@ -234,9 +586,68 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
               valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2E96B2)),
             ),
 
+          // ACTIVE FILTERS INDICATOR
+          if (showLowStockOnly || showSuspendedOnly)
+            Container(
+              margin: EdgeInsets.fromLTRB(24, 16, 24, 8),
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.filter_alt_rounded,
+                    color: Color(0xFF2E96B2),
+                    size: 20,
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      showLowStockOnly
+                          ? "Showing low stock medications only"
+                          : "Showing suspended medications only",
+                      style: TextStyle(
+                        color: Colors.grey[700],
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        showLowStockOnly = false;
+                        showSuspendedOnly = false;
+                      });
+                    },
+                    child: Container(
+                      padding: EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Color(0xFF2E96B2).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: Color(0xFF2E96B2),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           // SEARCH BAR
           Container(
-            margin: EdgeInsets.fromLTRB(24, 20, 24, 16),
+            margin: EdgeInsets.fromLTRB(24, 16, 24, 16),
             padding: EdgeInsets.symmetric(horizontal: 20, vertical: 4),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -323,13 +734,27 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      selectedCategory == "All" ? "All Medications" : selectedCategory,
+                      showLowStockOnly
+                          ? "Low Stock Medications"
+                          : showSuspendedOnly
+                          ? "Suspended Medications"
+                          : selectedCategory == "All"
+                          ? "All Medications"
+                          : selectedCategory,
                       style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.grey[800]),
                     ),
                     if (searchQuery.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text('Search: "$searchQuery"', style: TextStyle(fontSize: 12, color: Color(0xFF2E96B2), fontWeight: FontWeight.w500)),
+                      ),
+                    if (showSuspendedOnly && meds.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          '${meds.length} medication${meds.length == 1 ? '' : 's'} currently suspended',
+                          style: TextStyle(fontSize: 12, color: Colors.grey[600], fontWeight: FontWeight.w500),
+                        ),
                       ),
                   ],
                 ),
@@ -355,13 +780,17 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                 final med = meds[index];
                 final lowStock = med.stock <= med.refillThreshold;
                 final criticalStock = med.stock <= (med.refillThreshold * 0.5);
+                final isSuspended = med.suspended;
 
                 return Container(
                   margin: EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: isSuspended ? Colors.grey[50] : Colors.white,
                     borderRadius: BorderRadius.circular(24),
                     boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: Offset(0, 4))],
+                    border: isSuspended
+                        ? Border.all(color: Colors.grey[300]!, width: 1.5)
+                        : null,
                   ),
                   child: Material(
                     color: Colors.transparent,
@@ -375,91 +804,161 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                           ),
                         );
                       },
-                      child: Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            // Icon Container
-                            Container(
-                              width: 64,
-                              height: 64,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: lowStock
-                                      ? [Colors.redAccent, Colors.orangeAccent]
-                                      : [getCategoryColor(med.categories.isNotEmpty ? med.categories[0] : "Other"), getCategoryColor(med.categories.isNotEmpty ? med.categories[0] : "Other").withOpacity(0.7)],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Icon(getCategoryIcon(med.categories.isNotEmpty ? med.categories[0] : "Other"), color: Colors.white, size: 32),
-                            ),
-                            SizedBox(width: 16),
+                      child: Stack(
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Row(
+                              children: [
+                                // SIMPLE, CLEAN IMAGE/ICON CONTAINER
+                                _buildMedicationImage(med, isSuspended),
+                                SizedBox(width: 25),
 
-                            // Content
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(med.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.grey[800])),
-                                  SizedBox(height: 6),
-                                  Text("${med.dosageQuantity} ${med.dosageUnit}", style: TextStyle(color: Colors.grey[600], fontSize: 14)),
-                                  SizedBox(height: 8),
-                                  Row(
+                                // Content
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Icon(Icons.inventory_2_outlined, size: 16, color: Colors.grey[500]),
-                                      SizedBox(width: 4),
-                                      Text("Stock: ${med.stock}", style: TextStyle(color: Colors.grey[600], fontSize: 13, fontWeight: FontWeight.w500)),
-                                      SizedBox(width: 12),
-                                      if (lowStock)
-                                        Container(
-                                          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                          decoration: BoxDecoration(
-                                            color: criticalStock ? Colors.red[50] : Colors.orange[50],
-                                            borderRadius: BorderRadius.circular(10),
-                                            border: Border.all(color: criticalStock ? Colors.red.withOpacity(0.3) : Colors.orange.withOpacity(0.3)),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              med.name,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 18,
+                                                color: isSuspended ? Colors.grey[600] : Colors.grey[800],
+                                              ),
+                                            ),
                                           ),
-                                          child: Row(
-                                            children: [
-                                              Icon(Icons.warning_amber_rounded, size: 12, color: criticalStock ? Colors.red : Colors.orange),
-                                              SizedBox(width: 4),
-                                              Text(criticalStock ? "Critical" : "Low", style: TextStyle(color: criticalStock ? Colors.red : Colors.orange, fontWeight: FontWeight.bold, fontSize: 11)),
-                                            ],
+                                        ],
+                                      ),
+                                      SizedBox(height: 6),
+                                      Text(
+                                        "${med.dosageQuantity} ${med.dosageUnit} • ${med.dosageForm}",
+                                        style: TextStyle(
+                                          color: isSuspended ? Colors.grey[500] : Colors.grey[600],
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                              Icons.inventory_2_outlined,
+                                              size: 16,
+                                              color: isSuspended ? Colors.grey[400] : Colors.grey[500]
+                                          ),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            "Stock: ${med.stock}",
+                                            style: TextStyle(
+                                              color: isSuspended ? Colors.grey[400] : Colors.grey[600],
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                          SizedBox(width: 12),
+                                          if (lowStock && !isSuspended)
+                                            Container(
+                                              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: criticalStock ? Colors.red[50] : Colors.orange[50],
+                                                borderRadius: BorderRadius.circular(10),
+                                                border: Border.all(color: criticalStock ? Colors.red.withOpacity(0.3) : Colors.orange.withOpacity(0.3)),
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  Icon(Icons.warning_amber_rounded, size: 12, color: criticalStock ? Colors.red : Colors.orange),
+                                                  SizedBox(width: 4),
+                                                  Text(criticalStock ? "Critical" : "Low", style: TextStyle(color: criticalStock ? Colors.red : Colors.orange, fontWeight: FontWeight.bold, fontSize: 11)),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+
+                                      // Show all categories
+                                      if (med.categories.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 6),
+                                          child: Wrap(
+                                            spacing: 6,
+                                            children: med.categories
+                                                .map((c) => Container(
+                                              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                              decoration: BoxDecoration(color: Color(0xFF2E96B2).withOpacity(0.1), borderRadius: BorderRadius.circular(6)),
+                                              child: Text(c, style: TextStyle(color: Color(0xFF2E96B2), fontSize: 10, fontWeight: FontWeight.w500)),
+                                            ))
+                                                .toList(),
+                                          ),
+                                        ),
+                                      // Show suspension date if suspended
+                                      if (isSuspended && med.suspendedDate != null)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 6),
+                                          child: Text(
+                                            "Suspended on ${med.suspendedDate!.toLocal().toString().split(' ')[0]}",
+                                            style: TextStyle(
+                                              color: Colors.grey[500],
+                                              fontSize: 11,
+                                              fontStyle: FontStyle.italic,
+                                            ),
                                           ),
                                         ),
                                     ],
                                   ),
+                                ),
 
-                                  // Show all categories
-                                  if (med.categories.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: Wrap(
-                                        spacing: 6,
-                                        children: med.categories
-                                            .map((c) => Container(
-                                          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                          decoration: BoxDecoration(color: Color(0xFF2E96B2).withOpacity(0.1), borderRadius: BorderRadius.circular(6)),
-                                          child: Text(c, style: TextStyle(color: Color(0xFF2E96B2), fontSize: 10, fontWeight: FontWeight.w500)),
-                                        ))
-                                            .toList(),
+                                // Delete Button (now at the far right)
+                                Container(
+                                  decoration: BoxDecoration(
+                                      color: Colors.red.withOpacity(0.08),
+                                      borderRadius: BorderRadius.circular(12)
+                                  ),
+                                  child: IconButton(
+                                    icon: Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: Colors.red[400],
+                                        size: 22
+                                    ),
+                                    onPressed: () => _showDeleteDialog(med),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          // Suspended indicator positioned at top right
+                          if (isSuspended)
+                            Positioned(
+                              top: 12,
+                              right: 15,
+                              child: Container(
+                                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: Colors.grey[100],
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Colors.grey[300]!),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.pause_rounded, size: 12, color: Colors.grey[600]),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      "Suspended",
+                                      style: TextStyle(
+                                          color: Colors.grey[600],
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11
                                       ),
                                     ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-
-                            // Delete Button
-                            Container(
-                              decoration: BoxDecoration(color: Colors.red.withOpacity(0.08), borderRadius: BorderRadius.circular(12)),
-                              child: IconButton(
-                                icon: Icon(Icons.delete_outline_rounded, color: Colors.red[400], size: 22),
-                                onPressed: () => _showDeleteDialog(med),
-                              ),
-                            ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -493,7 +992,7 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     );
   }
 
-// Modern Back Button Widget
+  // Modern Back Button Widget
   Widget _buildModernBackButton() {
     return Material(
       color: Colors.transparent,
@@ -526,6 +1025,59 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
           ),
         ),
       ),
+    );
+  }
+
+  // Modern Filter Button Widget
+  Widget _buildModernFilterButton() {
+    final hasActiveFilters = showLowStockOnly || showSuspendedOnly;
+
+    return Stack(
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _showFilterMenu,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.9),
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Icon(
+                  Icons.filter_alt_rounded,
+                  color: hasActiveFilters ? Colors.orange : Color(0xFF2E96B2),
+                  size: 20,
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (hasActiveFilters)
+          Positioned(
+            top: 0,
+            right: 0,
+            child: Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                color: Colors.orange,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -652,14 +1204,22 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
               shape: BoxShape.circle,
             ),
             child: Icon(
-              Icons.medication_outlined,
+              showLowStockOnly
+                  ? Icons.warning_amber_outlined
+                  : showSuspendedOnly
+                  ? Icons.pause_circle_outline
+                  : Icons.medication_outlined,
               size: 60,
               color: Color(0xFF2E96B2).withOpacity(0.5),
             ),
           ),
           SizedBox(height: 24),
           Text(
-            searchQuery.isNotEmpty || selectedCategory != "All"
+            showLowStockOnly
+                ? "No low stock medications"
+                : showSuspendedOnly
+                ? "No suspended medications"
+                : searchQuery.isNotEmpty || selectedCategory != "All"
                 ? "No medications found"
                 : "No medications yet",
             style: TextStyle(
@@ -670,7 +1230,11 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
           ),
           SizedBox(height: 8),
           Text(
-            searchQuery.isNotEmpty || selectedCategory != "All"
+            showLowStockOnly
+                ? "All medications have sufficient stock"
+                : showSuspendedOnly
+                ? "All medications are currently active"
+                : searchQuery.isNotEmpty || selectedCategory != "All"
                 ? "Try adjusting your search or filter"
                 : "Tap the + button to add your first medication",
             style: TextStyle(
@@ -679,7 +1243,7 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
             ),
             textAlign: TextAlign.center,
           ),
-          if (searchQuery.isNotEmpty || selectedCategory != "All")
+          if (searchQuery.isNotEmpty || selectedCategory != "All" || showLowStockOnly || showSuspendedOnly)
             Padding(
               padding: const EdgeInsets.only(top: 16),
               child: TextButton.icon(
@@ -687,6 +1251,8 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                   setState(() {
                     searchQuery = "";
                     selectedCategory = "All";
+                    showLowStockOnly = false;
+                    showSuspendedOnly = false;
                   });
                 },
                 icon: Icon(Icons.clear_all, color: Color(0xFF2E96B2)),

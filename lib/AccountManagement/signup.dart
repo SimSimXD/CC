@@ -1,8 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-
 import '../home.dart';
+import 'login.dart';
+
 
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
@@ -38,7 +39,31 @@ class _SignUpPageState extends State<SignUpPage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const SizedBox(height: 60),
+              const SizedBox(height: 40),
+
+              // Back button at top left
+              Align(
+                alignment: Alignment.centerLeft,
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context); // Go back to login page
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[100],
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      color: Color(0xFF2E96B2),
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 20),
 
               // LOGO at center
               Center(
@@ -49,7 +74,6 @@ class _SignUpPageState extends State<SignUpPage> {
                   fit: BoxFit.contain,
                 ),
               ),
-
 
               // "Sign Up" text below logo
               const Text(
@@ -62,7 +86,6 @@ class _SignUpPageState extends State<SignUpPage> {
               ),
 
               const SizedBox(height: 40),
-
 
               // Name Field
               _buildTextField(
@@ -134,6 +157,71 @@ class _SignUpPageState extends State<SignUpPage> {
                 ),
               ),
 
+              const SizedBox(height: 20),
+
+              // OR Divider
+              Row(
+                children: [
+                  Expanded(
+                    child: Divider(
+                      color: Colors.grey[300],
+                      thickness: 1,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      "OR",
+                      style: TextStyle(
+                        color: Colors.grey[600],
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Divider(
+                      color: Colors.grey[300],
+                      thickness: 1,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 20),
+
+              // Back to Login Button
+              GestureDetector(
+                onTap: () {
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(builder: (_) => LoginPage()), // Navigate to login page
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.arrow_back_ios_rounded,
+                        color: Color(0xFF2E96B2),
+                        size: 16,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        "Back to Login",
+                        style: TextStyle(
+                          color: const Color(0xFF2E96B2),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
               const SizedBox(height: 30),
             ],
           ),
@@ -147,7 +235,7 @@ class _SignUpPageState extends State<SignUpPage> {
     required String hintText,
     required IconData prefixIcon,
     required bool isPassword,
-    required TextEditingController controller, // Add this parameter
+    required TextEditingController controller,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -162,7 +250,7 @@ class _SignUpPageState extends State<SignUpPage> {
         ],
       ),
       child: TextField(
-        controller: controller, // Assign the controller
+        controller: controller,
         obscureText: isPassword,
         decoration: InputDecoration(
           hintText: hintText,
@@ -206,7 +294,26 @@ class _SignUpPageState extends State<SignUpPage> {
       return;
     }
 
+    // Validate password strength
+    if (password.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Password must be at least 6 characters')),
+      );
+      return;
+    }
+
     try {
+      // Show loading indicator
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(
+            color: Color(0xFF2E96B2),
+          ),
+        ),
+      );
+
       // Create user with Firebase Auth
       UserCredential userCredential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: email,
@@ -225,6 +332,9 @@ class _SignUpPageState extends State<SignUpPage> {
         'createdAt': DateTime.now(),
       });
 
+      // Close loading dialog
+      Navigator.pop(context);
+
       // Navigate to home page or show success message
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Account created successfully!')),
@@ -237,19 +347,29 @@ class _SignUpPageState extends State<SignUpPage> {
       );
 
     } on FirebaseAuthException catch (e) {
+      // Close loading dialog if still showing
+      if (Navigator.canPop(context)) Navigator.pop(context);
+
       String errorMessage = 'An error occurred';
       if (e.code == 'weak-password') {
         errorMessage = 'The password provided is too weak.';
       } else if (e.code == 'email-already-in-use') {
         errorMessage = 'The account already exists for that email.';
+      } else if (e.code == 'invalid-email') {
+        errorMessage = 'The email address is not valid.';
+      } else if (e.code == 'operation-not-allowed') {
+        errorMessage = 'Email/password accounts are not enabled.';
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(errorMessage)),
       );
     } catch (e) {
+      // Close loading dialog if still showing
+      if (Navigator.canPop(context)) Navigator.pop(context);
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
+        SnackBar(content: Text('Error: ${e.toString()}')),
       );
     }
   }
