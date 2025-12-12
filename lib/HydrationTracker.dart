@@ -1,4 +1,8 @@
+import 'package:care_companion/SetDailyWaterGoal.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
 
 class HydrationTrackerPage extends StatefulWidget {
   const HydrationTrackerPage({super.key});
@@ -10,127 +14,897 @@ class HydrationTrackerPage extends StatefulWidget {
 class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
   int dailyGoal = 2000; // ml
   int currentIntake = 0;
+  final int glassSize = 250; // standard glass size in ml
+  bool _showCelebration = false;
 
-  final TextEditingController _waterInputController = TextEditingController();
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHydrationData();
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+  }
+
+  // Load hydration data from Firebase
+  Future<void> _loadHydrationData() async {
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        print("No user logged in");
+        return;
+      }
+
+      // Get user's daily goal
+      final userDoc = await _firestore.collection('users').doc(user.uid).get();
+      if (userDoc.exists && userDoc.data()!.containsKey('dailyWaterGoal')) {
+        setState(() {
+          dailyGoal = userDoc.data()!['dailyWaterGoal'] as int;
+        });
+      }
+
+      // Get today's hydration log
+      final today = DateTime.now();
+      final todayStr = DateFormat('yyyy-MM-dd').format(today);
+
+      final hydrationDoc = await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('hydrationLogs')
+          .doc(todayStr)
+          .get();
+
+      if (hydrationDoc.exists) {
+        final data = hydrationDoc.data()!;
+        final lastUpdated = (data['lastUpdated'] as Timestamp).toDate();
+
+        // Check if we need to reset (if last update was before today)
+        if (_isDifferentDay(lastUpdated, today)) {
+          print("Day changed, resetting hydration...");
+          // Reset for new day
+          await _resetHydrationForNewDay();
+        } else {
+          setState(() {
+            currentIntake = data['intake'] as int;
+            _showCelebration = data['goalReached'] as bool? ?? false;
+          });
+          print("Loaded hydration data: $currentIntake ml");
+        }
+      } else {
+        // No log for today, create one
+        print("No hydration log for today, creating new...");
+        await _saveHydrationToFirebase();
+      }
+    } catch (e) {
+      print('Error loading hydration data: $e');
+    }
+  }
+
+  // Helper method to check if two dates are different days
+  bool _isDifferentDay(DateTime date1, DateTime date2) {
+    return date1.year != date2.year ||
+        date1.month != date2.month ||
+        date1.day != date2.day;
+  }
+
+  // Save hydration data to Firebase
+  Future<void> _saveHydrationToFirebase({bool goalReached = false}) async {
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        throw Exception("No user logged in");
+      }
+
+      final today = DateTime.now();
+      final todayStr = DateFormat('yyyy-MM-dd').format(today);
+
+      final hydrationData = {
+        'userId': user.uid,
+        'date': todayStr,
+        'intake': currentIntake,
+        'dailyGoal': dailyGoal,
+        'goalReached': goalReached || currentIntake >= dailyGoal,
+        'lastUpdated': Timestamp.now(),
+        'createdAt': FieldValue.serverTimestamp(),
+      };
+
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('hydrationLogs')
+          .doc(todayStr)
+          .set(hydrationData, SetOptions(merge: true));
+
+      print("Hydration saved to Firebase: $currentIntake ml");
+    } catch (e) {
+      print('Error saving hydration to Firebase: $e');
+      rethrow;
+    }
+  }
+
+  // Save daily goal to Firebase
+  Future<void> _saveDailyGoalToFirebase(int newGoal) async {
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        throw Exception("No user logged in");
+      }
+
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .update({
+        'dailyWaterGoal': newGoal,
+        'lastUpdated': FieldValue.serverTimestamp(),
+      });
+
+      print("Daily goal saved to Firebase: $newGoal ml");
+    } catch (e) {
+      print('Error saving daily goal to Firebase: $e');
+      rethrow;
+    }
+  }
+
+  // Reset hydration for new day
+  Future<void> _resetHydrationForNewDay() async {
+    setState(() {
+      currentIntake = 0;
+      _showCelebration = false;
+    });
+
+    await _saveHydrationToFirebase();
+    print("Hydration reset for new day");
+  }
+
+  void _addWater(int amount) async {
+    final newIntake = currentIntake + amount;
+    final reachedGoal = newIntake >= dailyGoal && currentIntake < dailyGoal;
+
+    setState(() {
+      currentIntake = newIntake;
+    });
+
+    // Save to Firebase
+    await _saveHydrationToFirebase(goalReached: reachedGoal);
+
+    if (reachedGoal) {
+      setState(() {
+        _showCelebration = true;
+      });
+
+      // Auto-hide celebration after 5 seconds
+      Future.delayed(Duration(seconds: 5), () {
+        if (mounted) {
+          setState(() {
+            _showCelebration = false;
+          });
+        }
+      });
+    }
+
+    // Show success feedback
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          "✅ Added ${amount}ml water",
+          style: TextStyle(fontSize: 16),
+        ),
+        backgroundColor: Colors.green,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     double progress = currentIntake / dailyGoal;
     if (progress > 1) progress = 1;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("Hydration Tracker"),
-        backgroundColor: Colors.blueAccent,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            const SizedBox(height: 20),
+    int remaining = dailyGoal - currentIntake;
+    int glassesLeft = (remaining / glassSize).ceil();
+    if (glassesLeft < 0) glassesLeft = 0;
 
-            // Water bottle progress circle
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: 180,
-                  height: 180,
-                  child: CircularProgressIndicator(
-                    value: progress,
-                    strokeWidth: 12,
-                    backgroundColor: Colors.grey.shade300,
-                    color: Colors.blue,
+    final goalReached = currentIntake >= dailyGoal;
+
+    return Scaffold(
+      backgroundColor: Color(0xFFF8F9FA),
+      body: Stack(
+        children: [
+          Column(
+            children: [
+              //header
+              Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF2E96B2), Color(0xFF3AA8C6)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
-                ),
-                Column(
-                  children: [
-                    Text(
-                      "$currentIntake ml",
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      "of $dailyGoal ml",
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.grey.shade600,
-                      ),
+                  borderRadius: BorderRadius.only(
+                    bottomLeft: Radius.circular(40),
+                    bottomRight: Radius.circular(40),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0xFF2E96B2).withOpacity(0.3),
+                      blurRadius: 20,
+                      offset: Offset(0, 10),
                     ),
                   ],
-                )
+                ),
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Top Bar
+                        Row(
+                          children: [
+                            Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(15),
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  Icons.arrow_back_ios_new,
+                                  color: Colors.white,
+                                  size: 24,
+                                ),
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                },
+                              ),
+                            ),
+                            Spacer(),
+                            Text(
+                              "Hydration Tracker",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            Spacer(),
+                            // Goal Settings Icon
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(15),
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  Icons.settings_outlined,
+                                  color: Colors.white,
+                                  size: 26,
+                                ),
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => SetDailyWaterGoal(
+                                        currentGoal: dailyGoal,
+                                        onGoalUpdated: (newGoal) async {
+                                          setState(() {
+                                            dailyGoal = newGoal;
+                                            _showCelebration = false;
+                                          });
+                                          // Save new goal to Firebase
+                                          await _saveDailyGoalToFirebase(newGoal);
+                                          // Update current hydration log with new goal
+                                          await _saveHydrationToFirebase();
+                                        },
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 24),
+
+                        // Statistics Cards
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildStatCard(
+                                icon: Icons.water_drop_rounded,
+                                count: "${(currentIntake / glassSize).round()}",
+                                label: "Glasses Today",
+                                color: Colors.white,
+                              ),
+                            ),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: _buildStatCard(
+                                icon: goalReached ? Icons.celebration_rounded : Icons.flag_rounded,
+                                count: goalReached ? "🎉" : "$glassesLeft",
+                                label: goalReached ? "Goal Achieved!" : "Glasses Left",
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              // main content
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
+                    children: [
+                      // Progress Circle with Celebration Badge - LARGER SIZE
+                      Container(
+                        padding: EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.05),
+                              blurRadius: 15,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          children: [
+                            Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                // progress circle
+                                SizedBox(
+                                  width: 220,
+                                  height: 220,
+                                  child: CircularProgressIndicator(
+                                    value: progress,
+                                    strokeWidth: 14,
+                                    backgroundColor: Colors.grey.shade200,
+                                    color: goalReached ? Colors.green : Color(0xFF2E96B2),
+                                  ),
+                                ),
+                                Column(
+                                  children: [
+                                    if (goalReached) ...[
+                                      Icon(
+                                        Icons.celebration_rounded,
+                                        color: Colors.amber,
+                                        size: 40,
+                                      ),
+                                      SizedBox(height: 8),
+                                    ],
+                                    Text(
+                                      "$currentIntake ml",
+                                      style: TextStyle(
+                                        fontSize: goalReached ? 22 : 26,
+                                        fontWeight: FontWeight.bold,
+                                        color: goalReached ? Colors.green : Color(0xFF2E96B2),
+                                      ),
+                                    ),
+                                    SizedBox(height: 6),
+                                    Text(
+                                      "of $dailyGoal ml",
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        color: Colors.grey.shade600,
+                                      ),
+                                    ),
+                                    SizedBox(height: 16),
+                                    Container(
+                                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8), // Increased padding
+                                      decoration: BoxDecoration(
+                                        color: goalReached ? Colors.green.withOpacity(0.1) : Color(0xFF2E96B2).withOpacity(0.1),
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (goalReached)
+                                            Icon(Icons.check_circle_rounded, color: Colors.green, size: 18), // Slightly larger icon
+                                          SizedBox(width: goalReached ? 6 : 0),
+                                          Text(
+                                            goalReached ? "Goal Completed! 🎉" : "${(progress * 100).toStringAsFixed(1)}% Complete",
+                                            style: TextStyle(
+                                              color: goalReached ? Colors.green : Color(0xFF2E96B2),
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 13, // Increased from 12
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: 20),
+
+                            // Glasses Left Info
+                            Container(
+                              padding: EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: goalReached ? Color(0xFFE8F5E8) : Color(0xFFFFF9E7),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: goalReached ? Colors.green.shade200 : Colors.amber.shade200,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    goalReached ? Icons.celebration_rounded : Icons.info_rounded,
+                                    color: goalReached ? Colors.green : Colors.amber,
+                                    size: 20,
+                                  ),
+                                  SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          goalReached ? "Congratulations!" : "Goal Progress",
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: goalReached ? Colors.green.shade800 : Colors.amber.shade800,
+                                              fontSize: 16
+                                          ),
+                                        ),
+                                        SizedBox(height: 2),
+                                        Text(
+                                          goalReached
+                                              ? "You've crushed your hydration goal today! 💪"
+                                              : "Only $glassesLeft glass${glassesLeft == 1 ? '' : 'es'} left to reach your goal!",
+                                          style: TextStyle(
+                                            color: goalReached ? Colors.green.shade800 : Colors.amber.shade800,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      SizedBox(height: 24),
+
+                      // Achievement Badge Section
+                      if (goalReached)
+                        Container(
+                          padding: EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [Colors.amber.shade100, Colors.orange.shade100],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: Colors.amber.shade300),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 60,
+                                height: 60,
+                                decoration: BoxDecoration(
+                                  color: Colors.amber,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.amber.withOpacity(0.3),
+                                      blurRadius: 10,
+                                      offset: Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  Icons.emoji_events_rounded,
+                                  color: Colors.white,
+                                  size: 32,
+                                ),
+                              ),
+                              SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      "Hydration Champion!",
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.orange.shade900,
+                                      ),
+                                    ),
+                                    SizedBox(height: 4),
+                                    Text(
+                                      "You've reached your daily water goal. Keep up the great work!",
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: Colors.orange.shade800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      if (goalReached) SizedBox(height: 20),
+
+                      // add water
+                      Container(
+                        padding: EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.05),
+                              blurRadius: 15,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "Add Water Intake",
+                              style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.grey[800],
+                              ),
+                            ),
+                            SizedBox(height: 18),
+
+                            // Single Row with smaller buttons
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _buildCompactWaterButton(
+                                    amount: glassSize,
+                                    label: "1 Glass",
+                                    subtitle: "250ml",
+                                    icon: Icons.water_drop_rounded,
+                                    color: Color(0xFF2E96B2),
+                                  ),
+                                ),
+                                SizedBox(width: 13),
+                                Expanded(
+                                  child: _buildCompactWaterButton(
+                                    amount: 500,
+                                    label: "Bottle",
+                                    subtitle: "500ml",
+                                    icon: Icons.local_drink_rounded,
+                                    color: Color(0xFF4ECDC4),
+                                  ),
+                                ),
+                                SizedBox(width: 13),
+                                Expanded(
+                                  child: _buildCustomWaterButton(),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      SizedBox(height: 20),
+
+                      // Reset Button
+                      Container(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () {
+                            _showResetConfirmation();
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: Colors.red,
+                            padding: EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: BorderSide(color: Colors.red.shade300),
+                            ),
+                            elevation: 0,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.refresh_rounded, size: 18),
+                              SizedBox(width: 6),
+                              Text(
+                                "Reset Today's Intake",
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // Celebration Overlay
+          if (_showCelebration)
+            _buildCelebrationOverlay(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatCard({
+    required IconData icon,
+    required String count,
+    required String label,
+    required Color color,
+  }) {
+    return Container(
+      padding: EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: Color(0xFF2E96B2).withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: Color(0xFF2E96B2), size: 20),
+          ),
+          SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                count,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey[800],
+                ),
+              ),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.grey[600],
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Compact water button
+  Widget _buildCompactWaterButton({
+    required int amount,
+    required String label,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            _addWater(amount);
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      icon,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: Colors.grey[800],
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 10,
+                  ),
+                ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
 
-            const SizedBox(height: 40),
+  // Custom water button with dropdown
+  Widget _buildCustomWaterButton() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Color(0xFFFF6B6B).withOpacity(0.1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Color(0xFFFF6B6B).withOpacity(0.3)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            _showCustomWaterDialog();
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: Color(0xFFFF6B6B),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      Icons.add_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  "Custom",
+                  style: TextStyle(
+                    color: Colors.grey[800],
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  "Other amount",
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-            // Add water input
-            TextField(
-              controller: _waterInputController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: "Add Water (ml)",
-                border: OutlineInputBorder(),
-                suffixIcon: Icon(Icons.water_drop, color: Colors.blue),
+  // Celebration Overlay
+  Widget _buildCelebrationOverlay() {
+    return Container(
+      color: Colors.black.withOpacity(0.7),
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 120,
+              height: 120,
+              decoration: BoxDecoration(
+                color: Colors.amber,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.amber.withOpacity(0.5),
+                    blurRadius: 20,
+                    spreadRadius: 5,
+                  ),
+                ],
+              ),
+              child: Icon(
+                Icons.emoji_events_rounded,
+                color: Colors.white,
+                size: 60,
               ),
             ),
-
-            const SizedBox(height: 20),
-
+            SizedBox(height: 30),
+            Text(
+              "🎉 Goal Achieved! 🎉",
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            SizedBox(height: 16),
+            Text(
+              "You've reached your daily hydration goal!",
+              style: TextStyle(
+                fontSize: 16,
+                color: Colors.white,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            SizedBox(height: 30),
             ElevatedButton(
               onPressed: () {
-                int added = int.tryParse(_waterInputController.text) ?? 0;
-                if (added > 0) {
-                  setState(() {
-                    currentIntake += added;
-                  });
-                  _waterInputController.clear();
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                padding:
-                const EdgeInsets.symmetric(horizontal: 30, vertical: 16),
-                backgroundColor: Colors.blueAccent,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-              ),
-              child: const Text(
-                "Add Water",
-                style: TextStyle(fontSize: 18, color: Colors.white),
-              ),
-            ),
-
-            const SizedBox(height: 40),
-
-            // Quick Add buttons
-            Wrap(
-              spacing: 15,
-              runSpacing: 15,
-              children: [
-                _quickAddButton(250),
-                _quickAddButton(350),
-                _quickAddButton(500),
-                _quickAddButton(750),
-              ],
-            ),
-
-            const SizedBox(height: 40),
-
-            // Reset button
-            TextButton(
-              onPressed: () {
                 setState(() {
-                  currentIntake = 0;
+                  _showCelebration = false;
                 });
               },
-              child: const Text(
-                "Reset Today",
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.amber,
+                padding: EdgeInsets.symmetric(horizontal: 30, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+              child: Text(
+                "Continue",
                 style: TextStyle(
-                    color: Colors.red, fontSize: 16, fontWeight: FontWeight.bold),
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
               ),
             ),
           ],
@@ -139,23 +913,199 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
     );
   }
 
-  Widget _quickAddButton(int amount) {
-    return ElevatedButton(
-      onPressed: () {
-        setState(() {
-          currentIntake += amount;
-        });
-      },
-      style: ElevatedButton.styleFrom(
-        backgroundColor: Colors.lightBlue.shade300,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+  void _showCustomWaterDialog() {
+    final TextEditingController _customController = TextEditingController();
+    String? _errorText;
+
+    void _validateInput(String value) {
+      if (value.isEmpty) {
+        _errorText = null;
+      } else {
+        final amount = int.tryParse(value);
+        if (amount == null) {
+          _errorText = "Please enter a valid number";
+        } else if (amount <= 0) {
+          _errorText = "Amount must be greater than 0";
+        } else if (amount > 10000) {
+          _errorText = "Amount is too large (max: 10,000ml)";
+        } else {
+          _errorText = null;
+        }
+      }
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setStateDialog) {
+          return Dialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Color(0xFF2E96B2).withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.water_drop_rounded,
+                          color: Color(0xFF2E96B2),
+                          size: 24,
+                        ),
+                      ),
+                      SizedBox(width: 12),
+                      Text(
+                        "Add Custom Amount",
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey[800],
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 20),
+                  TextField(
+                    controller: _customController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: "Water Amount (ml)",
+                      hintText: "Enter amount in ml...",
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Color(0xFF2E96B2)),
+                      ),
+                      errorText: _errorText,
+                      errorStyle: TextStyle(
+                        color: Colors.red,
+                        fontSize: 12,
+                      ),
+                      suffixText: "ml",
+                    ),
+                    onChanged: (value) {
+                      setStateDialog(() {
+                        _validateInput(value);
+                      });
+                    },
+                  ),
+                  SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: Text("Cancel"),
+                      ),
+                      SizedBox(width: 8),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Color(0xFF2E96B2),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _errorText == null && _customController.text.isNotEmpty
+                            ? () {
+                          final amount = int.tryParse(_customController.text) ?? 0;
+                          if (amount > 0 && amount <= 10000) {
+                            _addWater(amount);
+                            Navigator.pop(context);
+                          } else {
+                            setStateDialog(() {
+                              _validateInput(_customController.text);
+                            });
+                          }
+                        }
+                            : null,
+                        child: Text("Add Water"),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
-      child: Text(
-        "+${amount}ml",
-        style: const TextStyle(fontSize: 16, color: Colors.white),
+    );
+  }
+
+  void _showResetConfirmation() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Row(
+          children: [
+            Container(
+              padding: EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(Icons.refresh_rounded, color: Colors.red),
+            ),
+            SizedBox(width: 12),
+            Text(
+              "Reset Intake",
+              style: TextStyle(fontSize: 18),
+            ),
+          ],
+        ),
+        content: Text(
+          "Are you sure you want to reset today's water intake?",
+          style: TextStyle(color: Colors.grey[600]),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              "Cancel",
+              style: TextStyle(color: Colors.grey[600]),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () async {
+              setState(() {
+                currentIntake = 0;
+                _showCelebration = false;
+              });
+              // Save reset to Firebase
+              await _saveHydrationToFirebase();
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text("Reset today's water intake"),
+                  backgroundColor: Colors.green,
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              );
+            },
+            child: Text("Reset"),
+          ),
+        ],
       ),
     );
   }
