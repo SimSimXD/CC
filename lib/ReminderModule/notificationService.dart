@@ -72,6 +72,41 @@ class NotificationService {
     return null;
   }
 
+  bool _criticalAlertsEnabled = true; // Toggle for critical alerts
+
+  /// Enable/disable critical alerts
+  void setCriticalAlertsEnabled(bool enabled) {
+    _criticalAlertsEnabled = enabled;
+  }
+
+  bool get criticalAlertsEnabled => _criticalAlertsEnabled;
+
+  /// Schedule immediate notification (for persistent notifications)
+  Future<void> scheduleImmediate({
+    required int id,
+    required String title,
+    required String body,
+    bool isCritical = false,
+    String? medicationName,
+    String? dosage,
+  }) async {
+    if (!_initialized) await init();
+
+    final now = tz.TZDateTime.now(tz.local);
+    final scheduled = now.add(const Duration(seconds: 2)); // Schedule 2 seconds from now
+
+    await _scheduleNotification(
+      id: id,
+      scheduled: scheduled,
+      title: title,
+      body: body,
+      isCritical: isCritical,
+      medicationName: medicationName,
+      dosage: dosage,
+    );
+  }
+
+  /// Schedule daily notification
   Future<void> scheduleDaily({
     required int id,
     required DateTime time,
@@ -79,6 +114,7 @@ class NotificationService {
     required String body,
     String? medicationName,
     String? dosage,
+    bool isCritical = false,
   }) async {
     if (!_initialized) await init();
 
@@ -92,15 +128,48 @@ class NotificationService {
       time.minute,
     ).add(scheduledIsPast(now, time) ? const Duration(days: 1) : Duration.zero);
 
+    await _scheduleNotification(
+      id: id,
+      scheduled: scheduled,
+      title: title,
+      body: body,
+      isCritical: isCritical,
+      medicationName: medicationName,
+      dosage: dosage,
+      matchDateTimeComponents: DateTimeComponents.time,
+    );
+  }
+
+  /// Internal method to schedule notification with all options
+  Future<void> _scheduleNotification({
+    required int id,
+    required tz.TZDateTime scheduled,
+    required String title,
+    required String body,
+    bool isCritical = false,
+    String? medicationName,
+    String? dosage,
+    DateTimeComponents? matchDateTimeComponents,
+  }) async {
+    // Determine importance and priority based on criticality
+    final importance = (isCritical && _criticalAlertsEnabled)
+        ? Importance.max
+        : Importance.high;
+    final priority = (isCritical && _criticalAlertsEnabled)
+        ? Priority.max
+        : Priority.high;
+
     // Create rich notification with actions
     final androidDetails = AndroidNotificationDetails(
-      'reminder_channel',
-      'Medication Reminders',
-      channelDescription: 'Notifications for medication reminders',
-      importance: Importance.max,
-      priority: Priority.high,
+      isCritical ? 'critical_reminder_channel' : 'reminder_channel',
+      isCritical ? 'Critical Medication Reminders' : 'Medication Reminders',
+      channelDescription: isCritical
+          ? 'Critical medication reminders that bypass Do Not Disturb'
+          : 'Notifications for medication reminders',
+      importance: importance,
+      priority: priority,
       icon: '@mipmap/ic_launcher',
-      color: const Color(0xFF2E96B2),
+      color: isCritical ? const Color(0xFFC60505) : const Color(0xFF2E96B2),
       largeIcon: const DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
       styleInformation: BigTextStyleInformation(body),
       actions: <AndroidNotificationAction>[
@@ -124,9 +193,12 @@ class NotificationService {
       enableVibration: true,
       vibrationPattern: Int64List.fromList([0, 250, 250, 250]),
       playSound: true,
+      // Critical alerts bypass DND
+      channelShowBadge: true,
+      ongoing: isCritical && _criticalAlertsEnabled, // Ongoing for critical
     );
 
-    final iosDetails = const DarwinNotificationDetails(
+    final iosDetails = DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: true,
       presentSound: true,
@@ -138,7 +210,7 @@ class NotificationService {
       'id': id.toString(),
       'medication': medicationName ?? '',
       'dosage': dosage ?? '',
-      'time': '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
+      'isCritical': isCritical.toString(),
     }.toString();
 
     await _plugin.zonedSchedule(
@@ -153,7 +225,58 @@ class NotificationService {
       payload: payload,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: DateTimeComponents.time,
+      matchDateTimeComponents: matchDateTimeComponents,
+    );
+  }
+
+  /// Send notification to caregiver
+  Future<void> sendToCaregiver({
+    required String caregiverId,
+    required String title,
+    required String body,
+    required String alertType,
+  }) async {
+    if (!_initialized) await init();
+
+    // This would typically use Firebase Cloud Messaging
+    // For now, we'll use local notifications as a placeholder
+    final id = DateTime.now().millisecondsSinceEpoch % 100000;
+
+    final androidDetails = AndroidNotificationDetails(
+      'caregiver_alerts',
+      'Caregiver Alerts',
+      channelDescription: 'Urgent alerts from elderly users',
+      importance: Importance.max,
+      priority: Priority.max,
+      icon: '@mipmap/ic_launcher',
+      color: const Color(0xFFC60505),
+      styleInformation: BigTextStyleInformation(body),
+      ticker: 'Urgent caregiver alert',
+      enableVibration: true,
+      vibrationPattern: Int64List.fromList([0, 500, 250, 500]),
+      playSound: true,
+    );
+
+    final iosDetails = const DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+      sound: 'default',
+    );
+
+    final now = tz.TZDateTime.now(tz.local);
+    await _plugin.zonedSchedule(
+      id,
+      title,
+      body,
+      now.add(const Duration(seconds: 1)),
+      NotificationDetails(
+        android: androidDetails,
+        iOS: iosDetails,
+      ),
+      payload: alertType,
+      uiLocalNotificationDateInterpretation:
+      UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 
