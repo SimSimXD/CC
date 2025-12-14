@@ -9,6 +9,7 @@ import 'medicationManagement/addName.dart';
 import 'medicationModel.dart';
 import 'medicationReport.dart';
 
+
 class MedicationHomePage extends StatefulWidget {
   @override
   State<MedicationHomePage> createState() => _MedicationHomePageState();
@@ -471,8 +472,8 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     // Sort: suspended first, then critical stock, then low stock
     meds.sort((a, b) {
       // Suspended medications first
-      if (a.suspended && !b.suspended) return -1;
-      if (!a.suspended && b.suspended) return 1;
+      if (a.suspended && !b.suspended) return 1;
+      if (!a.suspended && b.suspended) return -1;
 
       // Then critical stock
       final aCritical = a.stock <= (a.refillThreshold * 0.5);
@@ -1192,84 +1193,101 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 120,
-            height: 120,
-            decoration: BoxDecoration(
-              color: Color(0xFF2E96B2).withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              showLowStockOnly
-                  ? Icons.warning_amber_outlined
-                  : showSuspendedOnly
-                  ? Icons.pause_circle_outline
-                  : Icons.medication_outlined,
-              size: 60,
-              color: Color(0xFF2E96B2).withOpacity(0.5),
-            ),
-          ),
-          SizedBox(height: 24),
-          Text(
-            showLowStockOnly
-                ? "No low stock medications"
-                : showSuspendedOnly
-                ? "No suspended medications"
-                : searchQuery.isNotEmpty || selectedCategory != "All"
-                ? "No medications found"
-                : "No medications yet",
-            style: TextStyle(
-              fontSize: 20,
-              color: Colors.grey[700],
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          SizedBox(height: 8),
-          Text(
-            showLowStockOnly
-                ? "All medications have sufficient stock"
-                : showSuspendedOnly
-                ? "All medications are currently active"
-                : searchQuery.isNotEmpty || selectedCategory != "All"
-                ? "Try adjusting your search or filter"
-                : "Tap the + button to add your first medication",
-            style: TextStyle(
-              color: Colors.grey[500],
-              fontSize: 14,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          if (searchQuery.isNotEmpty || selectedCategory != "All" || showLowStockOnly || showSuspendedOnly)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: TextButton.icon(
-                onPressed: () {
-                  setState(() {
-                    searchQuery = "";
-                    selectedCategory = "All";
-                    showLowStockOnly = false;
-                    showSuspendedOnly = false;
-                  });
-                },
-                icon: Icon(Icons.clear_all, color: Color(0xFF2E96B2)),
-                label: Text(
-                  "Clear filters",
-                  style: TextStyle(color: Color(0xFF2E96B2)),
+    return SingleChildScrollView(
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: MediaQuery.of(context).size.height * 0.065,
+          bottom: 20,
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 120,
+                height: 120,
+                decoration: BoxDecoration(
+                  color: Color(0xFF2E96B2).withOpacity(0.1),
+                  shape: BoxShape.circle,
                 ),
-                style: TextButton.styleFrom(
-                  backgroundColor: Color(0xFF2E96B2).withOpacity(0.1),
-                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                child: Icon(
+                  showLowStockOnly
+                      ? Icons.warning_amber_outlined
+                      : showSuspendedOnly
+                      ? Icons.pause_circle_outline
+                      : Icons.medication_outlined,
+                  size: 60,
+                  color: Color(0xFF2E96B2).withOpacity(0.5),
                 ),
               ),
-            ),
-        ],
+              SizedBox(height: 24),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text(
+                  showLowStockOnly
+                      ? "No low stock medications"
+                      : showSuspendedOnly
+                      ? "No suspended medications"
+                      : searchQuery.isNotEmpty || selectedCategory != "All"
+                      ? "No medications found"
+                      : "No medications yet",
+                  style: TextStyle(
+                    fontSize: 20,
+                    color: Colors.grey[700],
+                    fontWeight: FontWeight.w600,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  showLowStockOnly
+                      ? "All medications have sufficient stock"
+                      : showSuspendedOnly
+                      ? "All medications are currently active"
+                      : searchQuery.isNotEmpty || selectedCategory != "All"
+                      ? "Try adjusting your search or filter"
+                      : "Tap the + button to add your first medication",
+                  style: TextStyle(
+                    color: Colors.grey[500],
+                    fontSize: 14,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              if (searchQuery.isNotEmpty || selectedCategory != "All" || showLowStockOnly || showSuspendedOnly)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        searchQuery = "";
+                        selectedCategory = "All";
+                        showLowStockOnly = false;
+                        showSuspendedOnly = false;
+                      });
+                      // Dismiss keyboard when clearing filters
+                      FocusScope.of(context).unfocus();
+                    },
+                    icon: Icon(Icons.clear_all, color: Color(0xFF2E96B2)),
+                    label: Text(
+                      "Clear filters",
+                      style: TextStyle(color: Color(0xFF2E96B2)),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: Color(0xFF2E96B2).withOpacity(0.1),
+                      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
