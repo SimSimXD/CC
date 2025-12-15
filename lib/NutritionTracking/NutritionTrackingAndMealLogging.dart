@@ -1424,7 +1424,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Summary Statistics Card
+          // Summary Statistics Card - SIMPLIFIED VERSION
           _buildSummaryStatsCard(mealsByDate),
           const SizedBox(height: 16),
 
@@ -1506,7 +1506,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
     );
   }
 
-  // Summary Statistics Card - FIXED
+  // Summary Statistics Card - SIMPLIFIED VERSION
   Widget _buildSummaryStatsCard(Map<String, List<MealLog>> mealsByDate) {
     int totalDays = mealsByDate.length;
     int totalMeals = mealsByDate.values.fold(0, (sum, meals) => sum + meals.length);
@@ -1544,16 +1544,29 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // Clean Header
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                "Filter: $_selectedFilter",
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF2E96B2),
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Viewing:",
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                  Text(
+                    _selectedFilter,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2E96B2),
+                    ),
+                  ),
+                ],
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -1562,9 +1575,9 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  "$totalDays days",
+                  "$totalDays ${totalDays == 1 ? 'day' : 'days'}",
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 14,
                     color: Color(0xFF2E96B2),
                     fontWeight: FontWeight.w600,
                   ),
@@ -1572,35 +1585,130 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
 
-          // Statistics Grid - FIXED
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.8, // Reduced from 2.5
+          // MEALS SECTION - Clearer grouping
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildStatItem("Total Meals", "$totalMeals", Icons.restaurant_menu_rounded),
-              _buildStatItem("Avg/Day", "${avgMealsPerDay.toStringAsFixed(1)}", Icons.trending_up_rounded),
-              _buildStatItem("Total Calories", "${totalCalories.toInt()}", Icons.local_fire_department_rounded),
-              _buildStatItem("Avg/Day", "${avgCaloriesPerDay.toInt()}", Icons.trending_up_rounded),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8.0),
+                child: Text(
+                  "MEALS",
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey[500],
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildSimpleStatItem(
+                      value: totalMeals.toString(),
+                      label: "Total Meals",
+                      icon: Icons.restaurant_menu_rounded,
+                      color: Color(0xFF2E96B2),
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: _buildSimpleStatItem(
+                      value: avgMealsPerDay.toStringAsFixed(0),
+                      label: "Average Per Day",
+                      icon: Icons.timeline_rounded,
+                      color: Color(0xFF4ECDC4),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
 
-          const SizedBox(height: 16),
-          Divider(color: Colors.grey.shade300),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
 
-          // Macronutrient Breakdown - FIXED
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+          // CALORIES SECTION - Clearer grouping
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildMacroItem("Protein", "${totalProtein.toStringAsFixed(1)}g", Icons.fitness_center_rounded, Colors.blue),
-              _buildMacroItem("Carbs", "${totalCarbs.toStringAsFixed(1)}g", Icons.grain_rounded, Colors.orange),
-              _buildMacroItem("Fat", "${totalFat.toStringAsFixed(1)}g", Icons.water_drop_rounded, Colors.green),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8.0),
+                child: Text(
+                  "CALORIES",
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey[500],
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildSimpleStatItem(
+                      value: "${totalCalories.toInt()}",
+                      label: "Total Calories",
+                      icon: Icons.local_fire_department_rounded,
+                      color: Colors.orange,
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: _buildSimpleStatItem(
+                      value: avgCaloriesPerDay.toInt().toString(),
+                      label: "Average Per Day",
+                      icon: Icons.timeline_rounded,
+                      color: Color(0xFFFF6B6B),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 24),
+          Divider(color: Colors.grey.shade300),
+          const SizedBox(height: 16),
+
+          // NUTRITION SECTION - Clearer title
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12.0),
+                child: Text(
+                  "NUTRITION TOTALS",
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey[500],
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _buildNutritionTotalItem(
+                    value: "${totalProtein.toStringAsFixed(0)}g",
+                    label: "Protein",
+                    icon: Icons.fitness_center_rounded,
+                    color: Colors.blue,
+                  ),
+                  _buildNutritionTotalItem(
+                    value: "${totalCarbs.toStringAsFixed(0)}g",
+                    label: "Carbs",
+                    icon: Icons.grain_rounded,
+                    color: Colors.orange,
+                  ),
+                  _buildNutritionTotalItem(
+                    value: "${totalFat.toStringAsFixed(0)}g",
+                    label: "Fat",
+                    icon: Icons.water_drop_rounded,
+                    color: Colors.green,
+                  ),
+                ],
+              ),
             ],
           ),
         ],
@@ -1608,102 +1716,94 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
     );
   }
 
-  Widget _buildStatItem(String title, String value, IconData icon) {
+  Widget _buildSimpleStatItem({
+    required String value,
+    required String label,
+    required IconData icon,
+    required Color color,
+  }) {
     return Container(
-      constraints: BoxConstraints(
-        minHeight: 80, // Ensure minimum height
-      ),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.grey[50],
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.grey.shade200),
       ),
-      child: Row(
+      child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Color(0xFF2E96B2).withOpacity(0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, size: 20, color: Color(0xFF2E96B2)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: color,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[600],
-                  ),
-                ),
-              ],
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey[600],
+              fontWeight: FontWeight.w500,
             ),
+            textAlign: TextAlign.center,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildMacroItem(String title, String value, IconData icon, Color color) {
-    return SizedBox(
-      width: 80, // Fixed width to prevent overflow
+  Widget _buildNutritionTotalItem({
+    required String value,
+    required String label,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.2)),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, size: 20, color: color),
-          ),
+          Icon(icon, size: 20, color: color),
           const SizedBox(height: 6),
           Text(
             value,
             style: TextStyle(
-              fontSize: 12, // Reduced font size
+              fontSize: 14,
               fontWeight: FontWeight.bold,
-              color: Colors.grey[800],
+              color: color,
             ),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(
-            title,
+            label,
             style: TextStyle(
-              fontSize: 10, // Reduced font size
+              fontSize: 11,
               color: Colors.grey[600],
             ),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
     );
   }
 
-  // Rest of the methods remain the same (from the original code)
   Widget _buildNutritionLegend() {
     return Container(
       padding: const EdgeInsets.all(16),
