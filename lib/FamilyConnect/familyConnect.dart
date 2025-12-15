@@ -8,7 +8,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../AccountManagement/StartPage.dart';
 import '../AccountManagement/login.dart';
 import '../home.dart';
-import '../NutritionTrackingAndMealLogging.dart';
+import '../NutritionTracking/NutritionTrackingAndMealLogging.dart';
 import '../AccountManagement/profile.dart';
 import 'ManageConnections.dart';
 import 'ElderlyMedicationDashboard.dart';
