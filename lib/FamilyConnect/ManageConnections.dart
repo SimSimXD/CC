@@ -220,60 +220,67 @@ class _ManageConnectionsState extends State<ManageConnections> {
             color: Colors.grey[800],
           ),
         ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (email.isNotEmpty) ...[
-              Text(
-                email,
-                style: TextStyle(
-                  color: Colors.grey[600],
-                  fontSize: 12,
-                ),
-              ),
-              SizedBox(height: 4),
-            ],
-            Row(
-              children: [
-                // Status badge
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: status == 'pending'
-                        ? Colors.orange.withOpacity(0.1)
-                        : Colors.green.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(6),
+        subtitle: Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (email.isNotEmpty) ...[
+                Text(
+                  email,
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 12,
                   ),
-                  child: Text(
-                    status == 'pending' ? 'Pending' : 'Connected',
-                    style: TextStyle(
-                      color: status == 'pending' ? Colors.orange : Colors.green,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                SizedBox(width: 8),
-                // Access level badge (for caregivers)
-                if (type == 'caregiver')
+                SizedBox(height: 4),
+              ],
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  // Status badge
                   Container(
                     padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: primaryColor.withOpacity(0.1),
+                      color: status == 'pending'
+                          ? Colors.orange.withOpacity(0.1)
+                          : Colors.green.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      accessLevel == 'manage' ? 'Manage Access' : 'View Only',
+                      status == 'pending' ? 'Pending' : 'Connected',
                       style: TextStyle(
-                        color: primaryColor,
+                        color: status == 'pending' ? Colors.orange : Colors.green,
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-              ],
-            ),
-          ],
+                  // Access level badge (for caregivers)
+                  if (type == 'caregiver')
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: primaryColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        accessLevel == 'manage' ? 'Manage Access' : 'View Only',
+                        style: TextStyle(
+                          color: primaryColor,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
         trailing: status == 'connected'
             ? PopupMenuButton<String>(

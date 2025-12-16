@@ -1157,7 +1157,7 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
 
           const SizedBox(height: 20),
 
-          // Invitation Code Button - FIXED VERSION
+          // Invitation Code Button - FIXED VERSION (no overflow)
           GestureDetector(
             onTap: () {
               Navigator.push(
@@ -1166,8 +1166,10 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               );
             },
             child: Container(
-              height: 90, // Increased from 80 to 90
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), // Adjusted padding
+              // Let the height be dynamic to avoid RenderFlex overflow,
+              // but keep a comfortable minimum height.
+              constraints: const BoxConstraints(minHeight: 80),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(15),

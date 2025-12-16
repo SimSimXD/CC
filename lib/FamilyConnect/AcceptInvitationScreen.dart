@@ -63,6 +63,150 @@ class _AcceptInvitationScreenState extends State<AcceptInvitationScreen> {
     }
   }
 
+  // Normalize phone number for comparison
+  String _normalizePhoneNumber(String phone) {
+    String normalized = phone.replaceAll(RegExp(r'[^\d+]'), '');
+    if (normalized.startsWith('+')) {
+      return normalized;
+    }
+    return '+$normalized';
+  }
+
+  // Check if phone numbers match
+  bool _phoneNumbersMatch(String phone1, String phone2) {
+    String normalized1 = _normalizePhoneNumber(phone1);
+    String normalized2 = _normalizePhoneNumber(phone2);
+    return normalized1 == normalized2;
+  }
+
+  // Check if users are already connected (as elderly or caregiver)
+  Future<String?> _checkExistingConnection(String currentUserId, String otherUserId) async {
+    try {
+      // Check if current user already has the inviter as elderly or caregiver
+      final currentUserElderlyConnections = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUserId)
+          .collection('elderlyConnections')
+          .doc(otherUserId)
+          .get();
+
+      if (currentUserElderlyConnections.exists) {
+        return 'elderly'; // Current user already has inviter as elderly
+      }
+
+      final currentUserCaregiverConnections = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUserId)
+          .collection('caregiverConnections')
+          .doc(otherUserId)
+          .get();
+
+      if (currentUserCaregiverConnections.exists) {
+        return 'caregiver'; // Current user already has inviter as caregiver
+      }
+
+      // Check if inviter already has current user as elderly or caregiver
+      final inviterElderlyConnections = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(otherUserId)
+          .collection('elderlyConnections')
+          .doc(currentUserId)
+          .get();
+
+      if (inviterElderlyConnections.exists) {
+        return 'elderly'; // Inviter already has current user as elderly
+      }
+
+      final inviterCaregiverConnections = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(otherUserId)
+          .collection('caregiverConnections')
+          .doc(currentUserId)
+          .get();
+
+      if (inviterCaregiverConnections.exists) {
+        return 'caregiver'; // Inviter already has current user as caregiver
+      }
+
+      // Also check by phone number in case phone numbers match but user IDs differ
+      if (_invitationData != null && _inviterData != null) {
+        final invitationPhone = _invitationData!['targetPhone']?.toString() ?? '';
+        final inviterPhone = _inviterData!['phone']?.toString() ?? '';
+        final currentUserDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(currentUserId)
+            .get();
+        final currentUserPhone = currentUserDoc.data()?['phone']?.toString() ?? '';
+
+        // Check if invitation phone matches inviter's phone (same person)
+        if (invitationPhone.isNotEmpty && inviterPhone.isNotEmpty &&
+            _phoneNumbersMatch(invitationPhone, inviterPhone)) {
+          return 'caregiver'; // Same phone number
+        }
+
+        // Check connections by phone number
+        String? phoneConnection = await _checkExistingConnectionByPhone(
+          currentUserId, 
+          otherUserId, 
+          invitationPhone, 
+          currentUserPhone
+        );
+        if (phoneConnection != null) {
+          return phoneConnection;
+        }
+      }
+
+      return null; // No existing connection
+    } catch (e) {
+      print("Error checking existing connection: $e");
+      return null; // If error, allow connection (fail open)
+    }
+  }
+
+  // Check existing connections by phone number
+  Future<String?> _checkExistingConnectionByPhone(
+    String currentUserId, 
+    String otherUserId,
+    String invitationPhone,
+    String currentUserPhone
+  ) async {
+    try {
+      // Check if invitation phone matches any existing connection phone
+      final elderlyConnections = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUserId)
+          .collection('elderlyConnections')
+          .get();
+
+      for (var doc in elderlyConnections.docs) {
+        final data = doc.data();
+        final elderlyPhone = data['elderlyPhone']?.toString() ?? '';
+        if (elderlyPhone.isNotEmpty && _phoneNumbersMatch(elderlyPhone, invitationPhone)) {
+          return 'elderly';
+        }
+      }
+
+      final caregiverConnections = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUserId)
+          .collection('caregiverConnections')
+          .get();
+
+      for (var doc in caregiverConnections.docs) {
+        final data = doc.data();
+        final caregiverPhone = data['caregiverPhone']?.toString() ?? '';
+        if (caregiverPhone.isNotEmpty && _phoneNumbersMatch(caregiverPhone, invitationPhone)) {
+          return 'caregiver';
+        }
+      }
+
+      return null;
+    } catch (e) {
+      print("Error checking connection by phone: $e");
+      return null;
+    }
+  }
+
   Future<void> _acceptInvitation() async {
     if (_invitationData == null || _inviterData == null) return;
 
@@ -104,6 +248,18 @@ class _AcceptInvitationScreenState extends State<AcceptInvitationScreen> {
       }
 
       Map<String, dynamic> currentUserData = currentUserDoc.data() as Map<String, dynamic>;
+
+      // Check if users are already connected
+      String? existingConnectionType = await _checkExistingConnection(currentUserId, fromUserId);
+      if (existingConnectionType != null) {
+        String connectionType = existingConnectionType == 'elderly' 
+            ? 'elderly connection' 
+            : 'caregiver connection';
+        _showError('You are already connected to ${_inviterData!['UserName'] ?? 'this user'} as a $connectionType. '
+            'Cannot add the same user as both elderly and caregiver.');
+        setState(() => _isProcessing = false);
+        return;
+      }
 
       // Update invitation status
       await FirebaseFirestore.instance

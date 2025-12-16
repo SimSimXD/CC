@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:care_companion/NutritionTrackingAndMealLogging.dart';
+import 'package:care_companion/NutritionTracking/NutritionTrackingAndMealLogging.dart';
 import 'package:care_companion/NutritionTracking/NutritionTrackingAndMealLogging.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -7,7 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import 'FamilyConnect/familyConnect.dart';
 import 'FamilyConnect/NotificationsScreen.dart';
-import 'HydrationTracker.dart';
+import 'package:care_companion/NutritionTracking/HydrationTracker.dart';
 import 'NutritionTracking/HydrationTracker.dart';
 import 'Medication/medicationHome.dart';
 import '../ReminderModule/notificationEntry.dart';
