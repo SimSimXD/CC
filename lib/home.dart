@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:care_companion/NutritionTrackingAndMealLogging.dart';
+import 'package:care_companion/NutritionTracking/NutritionTrackingAndMealLogging.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,7 +8,10 @@ import 'package:intl/intl.dart';
 import 'FamilyConnect/familyConnect.dart';
 import 'FamilyConnect/NotificationsScreen.dart';
 import 'HydrationTracker.dart';
+import 'NutritionTracking/HydrationTracker.dart';
 import 'Medication/medicationHome.dart';
+import '../ReminderModule/notificationEntry.dart';
+
 
 class HomePage extends StatefulWidget {
   const HomePage({Key? key}) : super(key: key);
@@ -227,6 +231,8 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
+        // Notifications entry
+        const NotificationEntryButton(),
       ],
     );
   }
@@ -467,8 +473,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // ---------------- MEDICATION SCHEDULE ----------------
-  // ---------------- MEDICATION SCHEDULE ----------------
   // ---------------- MEDICATION SCHEDULE ----------------
   Widget _medicationSchedule() {
     return Column(
