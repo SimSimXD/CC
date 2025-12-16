@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import 'FamilyConnect/familyConnect.dart';
 import 'NutritionTracking/HydrationTracker.dart';
 import 'Medication/medicationHome.dart';
+import '../ReminderModule/notificationEntry.dart';
+
 
 class HomePage extends StatefulWidget {
   const HomePage({Key? key}) : super(key: key);
@@ -142,6 +144,8 @@ class _HomePageState extends State<HomePage> {
             // TODO: Handle notifications tap
           },
         ),
+        // Notifications entry
+        const NotificationEntryButton(),
       ],
     );
   }

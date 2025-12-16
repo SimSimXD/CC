@@ -6,6 +6,7 @@ import 'firebase_options.dart'; // <-- IMPORTANT
 import 'AccountManagement/login.dart';
 import 'home.dart';
 import 'database/food_database.dart';
+import 'ReminderModule/notificationService.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,6 +18,15 @@ void main() async {
     print('✅ Firebase initialized successfully');
   } catch (e) {
     print('❌ Firebase initialization failed: $e');
+  }
+
+  // Initialise shared local notifications so the reminder module
+  // can be launched from anywhere inside the main app.
+  try {
+    await NotificationService().init();
+    print('✅ NotificationService initialised successfully');
+  } catch (e) {
+    print('❌ NotificationService initialisation failed: $e');
   }
 
   await FoodDatabase.loadCSV();
