@@ -1099,7 +1099,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text(
               searchCtrl.text.isEmpty
-                  ? 'Search by name or use camera to scan medication labels'
+                  ? 'Search by name or use camera to scan medications'
                   : '"${searchCtrl.text}" is not founded',
               textAlign: TextAlign.center,
               style: TextStyle(
