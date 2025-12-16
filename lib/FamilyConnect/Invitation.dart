@@ -62,6 +62,207 @@ class _InvitationScreenState extends State<InvitationScreen> {
     }
   }
 
+  // Normalize phone number for comparison (remove spaces, dashes, etc.)
+  String _normalizePhoneNumber(String phone) {
+    // Remove all non-digit characters except +
+    String normalized = phone.replaceAll(RegExp(r'[^\d+]'), '');
+    // Ensure + is at the start if present
+    if (normalized.startsWith('+')) {
+      return normalized;
+    }
+    return '+$normalized';
+  }
+
+  // Check if phone numbers match (handles different formats)
+  bool _phoneNumbersMatch(String phone1, String phone2) {
+    String normalized1 = _normalizePhoneNumber(phone1);
+    String normalized2 = _normalizePhoneNumber(phone2);
+    return normalized1 == normalized2;
+  }
+
+  // Check if user with email/phone is already connected
+  Future<String?> _checkExistingConnectionByEmailOrPhone(String email, String phone) async {
+    try {
+      if (_currentUserId == null) return null;
+
+      // Normalize phone number for comparison
+      final String normalizedPhone = _normalizePhoneNumber(phone);
+
+      // Find user by email or phone
+      QuerySnapshot emailQuery = await FirebaseFirestore.instance
+          .collection('users')
+          .where('UserEmail', isEqualTo: email)
+          .limit(1)
+          .get();
+
+      String? targetUserId;
+      if (emailQuery.docs.isNotEmpty) {
+        targetUserId = emailQuery.docs.first.id;
+      }
+
+      // Check by phone number - search all users and compare normalized phone numbers
+      if (targetUserId == null) {
+        final allUsersSnapshot = await FirebaseFirestore.instance
+            .collection('users')
+            .get();
+        
+        for (var doc in allUsersSnapshot.docs) {
+          final userData = doc.data();
+          final userPhone = userData['phone']?.toString() ?? '';
+          if (userPhone.isNotEmpty && _phoneNumbersMatch(userPhone, normalizedPhone)) {
+            targetUserId = doc.id;
+            break;
+          }
+        }
+      }
+
+      // Check existing connections by phone number stored in connection documents
+      String? connectionByPhone = await _checkExistingConnectionByPhoneInConnections(normalizedPhone);
+      if (connectionByPhone != null) {
+        return connectionByPhone;
+      }
+
+      if (targetUserId == null || targetUserId == _currentUserId) {
+        return null; // User not found or same user
+      }
+
+      // Check if target user is already in current user's connections
+      final elderlyConnection = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('elderlyConnections')
+          .doc(targetUserId)
+          .get();
+
+      if (elderlyConnection.exists) {
+        return 'elderly';
+      }
+
+      final caregiverConnection = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('caregiverConnections')
+          .doc(targetUserId)
+          .get();
+
+      if (caregiverConnection.exists) {
+        return 'caregiver';
+      }
+
+      // Check if current user is already in target user's connections
+      final targetElderlyConnection = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(targetUserId)
+          .collection('elderlyConnections')
+          .doc(_currentUserId)
+          .get();
+
+      if (targetElderlyConnection.exists) {
+        return 'elderly';
+      }
+
+      final targetCaregiverConnection = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(targetUserId)
+          .collection('caregiverConnections')
+          .doc(_currentUserId)
+          .get();
+
+      if (targetCaregiverConnection.exists) {
+        return 'caregiver';
+      }
+
+      return null; // No existing connection
+    } catch (e) {
+      print("Error checking existing connection: $e");
+      return null; // If error, allow invitation (fail open)
+    }
+  }
+
+  // Check existing connections by phone number stored in connection documents
+  Future<String?> _checkExistingConnectionByPhoneInConnections(String normalizedPhone) async {
+    try {
+      if (_currentUserId == null) return null;
+
+      // Check elderly connections for matching phone numbers
+      final elderlyConnections = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('elderlyConnections')
+          .get();
+
+      for (var doc in elderlyConnections.docs) {
+        final data = doc.data();
+        final elderlyPhone = data['elderlyPhone']?.toString() ?? '';
+        if (elderlyPhone.isNotEmpty && _phoneNumbersMatch(elderlyPhone, normalizedPhone)) {
+          return 'elderly';
+        }
+      }
+
+      // Check caregiver connections for matching phone numbers
+      final caregiverConnections = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('caregiverConnections')
+          .get();
+
+      for (var doc in caregiverConnections.docs) {
+        final data = doc.data();
+        final caregiverPhone = data['caregiverPhone']?.toString() ?? '';
+        if (caregiverPhone.isNotEmpty && _phoneNumbersMatch(caregiverPhone, normalizedPhone)) {
+          return 'caregiver';
+        }
+      }
+
+      // Check reverse connections (where current user is in other users' connections)
+      // Get all users and check their connections
+      final allUsersSnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .get();
+
+      for (var userDoc in allUsersSnapshot.docs) {
+        if (userDoc.id == _currentUserId) continue;
+
+        final userData = userDoc.data();
+        final userPhone = userData['phone']?.toString() ?? '';
+        
+        // Only check if this user's phone matches
+        if (userPhone.isEmpty || !_phoneNumbersMatch(userPhone, normalizedPhone)) {
+          continue;
+        }
+
+        // Check if this user has current user as elderly
+        final elderlyConn = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(userDoc.id)
+            .collection('elderlyConnections')
+            .doc(_currentUserId)
+            .get();
+
+        if (elderlyConn.exists) {
+          return 'elderly';
+        }
+
+        // Check if this user has current user as caregiver
+        final caregiverConn = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(userDoc.id)
+            .collection('caregiverConnections')
+            .doc(_currentUserId)
+            .get();
+
+        if (caregiverConn.exists) {
+          return 'caregiver';
+        }
+      }
+
+      return null; // No existing connection found
+    } catch (e) {
+      print("Error checking connections by phone: $e");
+      return null;
+    }
+  }
+
   // Generate 6-digit alphanumeric code
   String _generateInvitationCode() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -87,11 +288,25 @@ class _InvitationScreenState extends State<InvitationScreen> {
     setState(() => _isLoading = true);
 
     try {
+      // Combine country code with phone number
+      final String fullPhoneNumber = '+$_selectedCountryCode${_phoneController.text.trim().replaceAll(RegExp(r'[^0-9]'), '')}';
+      final String targetEmail = _emailController.text.trim().toLowerCase();
+
+      // Check if user with this email/phone is already connected
+      String? existingConnectionType = await _checkExistingConnectionByEmailOrPhone(targetEmail, fullPhoneNumber);
+      if (existingConnectionType != null) {
+        String connectionType = existingConnectionType == 'elderly' 
+            ? 'elderly' 
+            : 'caregiver';
+        _showError('This user is already connected to you as a $connectionType. '
+            'Cannot add the same user as both elderly and caregiver.');
+        setState(() => _isLoading = false);
+        return;
+      }
+
       // Generate 6-digit invitation code
       final String invitationCode = _generateInvitationCode();
 
-      // Combine country code with phone number
-      final String fullPhoneNumber = '+$_selectedCountryCode${_phoneController.text.trim().replaceAll(RegExp(r'[^0-9]'), '')}';
 
       // Create invitation data matching your Firestore structure
       final Map<String, dynamic> invitationData = {
@@ -564,14 +779,6 @@ class _InvitationScreenState extends State<InvitationScreen> {
           ],
         ),
         SizedBox(height: 8),
-        Container(
-          padding: EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.grey[50],
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Colors.grey),
-          ),
-        ),
       ],
     );
   }

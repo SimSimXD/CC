@@ -7,6 +7,7 @@ import 'AccountManagement/login.dart';
 import 'home.dart';
 import 'database/food_database.dart';
 import 'ReminderModule/notificationService.dart';
+import 'FamilyConnect/firebase_messaging_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +19,15 @@ void main() async {
     print('✅ Firebase initialized successfully');
   } catch (e) {
     print('❌ Firebase initialization failed: $e');
+  }
+
+  // Initialize Firebase Cloud Messaging for SOS and other push alerts
+  try {
+    final messagingService = FirebaseMessagingService();
+    await messagingService.initialize();
+    print('✅ FirebaseMessagingService initialised successfully');
+  } catch (e) {
+    print('❌ FirebaseMessagingService initialisation failed: $e');
   }
 
   // Initialise shared local notifications so the reminder module
