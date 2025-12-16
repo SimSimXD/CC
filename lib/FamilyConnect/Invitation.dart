@@ -100,11 +100,7 @@ class _InvitationScreenState extends State<InvitationScreen> {
         'targetUserType': widget.targetUserType,
         'targetName': _nameController.text.trim(),
         'targetPhone': fullPhoneNumber,
-        'countryCode': _selectedCountryCode,
         'accessLevel': _accessLevel,
-        'message': _messageController.text.trim().isEmpty
-            ? 'Please join me on CareCompanion to manage health together'
-            : _messageController.text.trim(),
         'status': 'pending',
         'invitationCode': invitationCode, // Store the 6-digit code
         'sentAt': FieldValue.serverTimestamp(),
@@ -411,10 +407,6 @@ class _InvitationScreenState extends State<InvitationScreen> {
                         SizedBox(height: 16),
                       ],
 
-                      // Optional Message Field
-                      _buildMessageField(),
-                      SizedBox(height: 24),
-
                       // Send Button
                       _buildSendButton(),
                     ],
@@ -579,21 +571,6 @@ class _InvitationScreenState extends State<InvitationScreen> {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: Colors.grey),
           ),
-          child: Row(
-            children: [
-              Icon(Icons.info, color: primaryColor, size: 16),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Full number: +$_selectedCountryCode ${_phoneController.text}',
-                  style: TextStyle(
-                    color: Colors.grey[700],
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ],
     );
@@ -642,49 +619,6 @@ class _InvitationScreenState extends State<InvitationScreen> {
                     }
                     return null;
                   },
-                ),
-              ),
-              SizedBox(width: 16),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMessageField() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Optional Message',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: Colors.grey[700],
-          ),
-        ),
-        SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: Colors.grey.shade300),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              SizedBox(width: 16),
-              Icon(Icons.message, color: primaryColor, size: 22),
-              SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                  controller: _messageController,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                    hintText: 'Add a personal message (optional)',
-                    border: InputBorder.none,
-                    hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 16),
-                  ),
-                  style: TextStyle(fontSize: 16),
                 ),
               ),
               SizedBox(width: 16),

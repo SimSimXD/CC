@@ -1,9 +1,13 @@
+import 'dart:async';
+import 'package:care_companion/NutritionTrackingAndMealLogging.dart';
 import 'package:care_companion/NutritionTracking/NutritionTrackingAndMealLogging.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import 'FamilyConnect/familyConnect.dart';
+import 'FamilyConnect/NotificationsScreen.dart';
+import 'HydrationTracker.dart';
 import 'NutritionTracking/HydrationTracker.dart';
 import 'Medication/medicationHome.dart';
 import '../ReminderModule/notificationEntry.dart';
@@ -137,19 +141,101 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
 
-        // Bell icon on the RIGHT
+        // Bell icon with SOS alert badge on the RIGHT
+        _buildNotificationBell(),
+      ],
+    );
+  }
+
+  // ---------------- NOTIFICATION BELL WITH BADGE ----------------
+  Widget _buildNotificationBell() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return IconButton(
+        icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 35),
+        onPressed: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => NotificationsScreen()),
+          );
+        },
+      );
+    }
+
+    // Query notifications with active SOS alerts
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('notifications')
+          .where('type', isEqualTo: 'sos_alert')
+          .snapshots(),
+      builder: (context, snapshot) {
+        int activeSOSCount = 0;
+        
+        if (snapshot.hasData && snapshot.data != null) {
+          // Count notifications where sosData.status is 'active'
+          activeSOSCount = snapshot.data!.docs.where((doc) {
+            final data = doc.data() as Map<String, dynamic>;
+            final sosData = data['sosData'] as Map<String, dynamic>?;
+            final status = sosData?['status'] as String?;
+            return status == 'active';
+          }).length;
+        }
+        
+        return _buildBellIcon(activeSOSCount);
+      },
+    );
+  }
+
+  Widget _buildBellIcon(int count) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
         IconButton(
-          icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 35),
+          icon: Icon(
+            Icons.notifications_none_outlined,
+            color: Color(0xFF2E96B2),
+            size: 35,
+          ),
           onPressed: () {
-            // TODO: Handle notifications tap
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => NotificationsScreen()),
+            );
           },
         ),
+        if (count > 0)
+          Positioned(
+            right: 8,
+            top: 8,
+            child: Container(
+              padding: EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Colors.red,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+              ),
+              constraints: BoxConstraints(
+                minWidth: 18,
+                minHeight: 18,
+              ),
+              child: Center(
+                child: Text(
+                  count > 99 ? '99+' : '$count',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
         // Notifications entry
         const NotificationEntryButton(),
       ],
     );
   }
-
 
   // ---------------- WELCOME CARD ----------------
   Widget _welcomeCard() {

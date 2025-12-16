@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:geolocator/geolocator.dart';
 
 // Import your other pages
 import '../AccountManagement/StartPage.dart';
@@ -12,6 +13,8 @@ import '../NutritionTracking/NutritionTrackingAndMealLogging.dart';
 import '../AccountManagement/profile.dart';
 import 'ManageConnections.dart';
 import 'ElderlyMedicationDashboard.dart';
+import 'SOSService.dart';
+import 'NotificationsScreen.dart';
 
 class FamilyConnectScreen extends StatefulWidget {
   const FamilyConnectScreen({super.key});
@@ -25,6 +28,12 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
   final Color primaryColor = const Color(0xFF2E96B2);
   final Color sosColor = const Color(0xFFC60505);
 
+  // Add SOS service
+  final SOSService _sosService = SOSService();
+  bool _isSOSActive = false;
+  bool _isSOSLoading = false;
+  String? _activeSOSId;
+
   // Data from Firestore
   List<Map<String, dynamic>> _elderlyConnections = [];
   List<Map<String, dynamic>> _caregiverConnections = [];
@@ -36,6 +45,8 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
   void initState() {
     super.initState();
     _fetchUserData();
+    _checkActiveSOS(); // Check for active SOS
+    _initializeSOSService();
   }
 
   void _fetchUserData() async {
@@ -109,7 +120,46 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     });
   }
 
+  // Check if user has active SOS
+  void _checkActiveSOS() async {
+    bool hasActiveSOS = await _sosService.hasActiveSOS();
+    if (mounted) {
+      setState(() {
+        _isSOSActive = hasActiveSOS;
+      });
+    }
+
+    // Listen for SOS status changes
+    _sosService.getActiveSOSAlerts().listen((snapshot) {
+      if (mounted) {
+        setState(() {
+          _isSOSActive = snapshot.docs.isNotEmpty;
+          if (snapshot.docs.isNotEmpty) {
+            _activeSOSId = snapshot.docs.first.id;
+          }
+        });
+      }
+    });
+  }
+
+  void _initializeSOSService() async {
+    try {
+      await _sosService.initializeFCM();
+      print("SOS Service initialized with FCM");
+    } catch (e) {
+      print("Error initializing SOS Service: $e");
+    }
+  }
+
   void _showSOSDialog() {
+    if (_isSOSActive) {
+      _showCancelSOSDialog();
+    } else {
+      _showActivateSOSDialog();
+    }
+  }
+
+  void _showActivateSOSDialog() {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -143,7 +193,26 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             SizedBox(height: 8),
-            Text("• Share your location with caregivers and elderly"),
+            Text("• Share your live location with all your caregivers and elderly"),
+            Text("• Send emergency notifications to all connections"),
+            Text("• Create an SOS alert in the system"),
+            SizedBox(height: 12),
+            Container(
+              padding: EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.red.withOpacity(0.3)),
+              ),
+              child: Text(
+                "Your location will be continuously shared until you cancel the SOS",
+                style: TextStyle(
+                  color: Colors.red,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
           ],
         ),
         actions: [
@@ -167,31 +236,330 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
     );
   }
 
-  void _activateSOS() {
-    // Implement actual SOS functionality
-    print("SOS Activated!");
-
-    // Show success message
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text("SOS Alert activated! Help is on the way."),
-        backgroundColor: Colors.red,
-        duration: Duration(seconds: 5),
-        action: SnackBarAction(
-          label: "Dismiss",
-          textColor: Colors.white,
-          onPressed: () {
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          },
+  void _showCancelSOSDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.green, size: 28),
+            SizedBox(width: 12),
+            Text(
+              "SOS Active",
+              style: TextStyle(
+                color: Colors.green,
+                fontWeight: FontWeight.bold,
+                fontSize: 20,
+              ),
+            ),
+          ],
         ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Emergency SOS is currently active.",
+              style: TextStyle(fontSize: 16),
+            ),
+            SizedBox(height: 16),
+            Text(
+              "Your location is being shared with:",
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 8),
+            FutureBuilder<List<String>>(
+              future: _getSOSRecipients(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Center(child: CircularProgressIndicator(value: 20));
+                }
+
+                if (snapshot.hasData && snapshot.data!.isNotEmpty) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ...snapshot.data!.take(3).map((name) => Text("• $name")),
+                      if (snapshot.data!.length > 3)
+                        Text("• and ${snapshot.data!.length - 3} more..."),
+                    ],
+                  );
+                }
+
+                return Text("• All your connections");
+              },
+            ),
+            SizedBox(height: 12),
+            Container(
+              padding: EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.green.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.green.withOpacity(0.3)),
+              ),
+              child: Text(
+                "Tap 'CANCEL SOS' to stop sharing your location",
+                style: TextStyle(
+                  color: Colors.green,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text("Keep Active", style: TextStyle(color: Colors.grey[600])),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            ),
+            onPressed: () {
+              Navigator.pop(context);
+              _cancelSOS();
+            },
+            child: Text("CANCEL SOS", style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
       ),
     );
+  }
 
-    // TODO: Implement actual SOS logic:
-    // - Notify emergency contacts
-    // - Share location
-    // - Call emergency services
-    // - Send push notifications
+  Future<List<String>> _getSOSRecipients() async {
+    try {
+      User? user = FirebaseAuth.instance.currentUser;
+      if (user == null) return [];
+
+      List<String> recipients = [];
+
+      // Get elderly connections
+      final elderlySnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('elderlyConnections')
+          .get();
+
+      for (var doc in elderlySnapshot.docs) {
+        recipients.add(doc.data()['elderlyName'] ?? 'Elderly');
+      }
+
+      // Get caregiver connections
+      final caregiverSnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('caregiverConnections')
+          .get();
+
+      for (var doc in caregiverSnapshot.docs) {
+        recipients.add(doc.data()['caregiverName'] ?? 'Caregiver');
+      }
+
+      return recipients;
+    } catch (e) {
+      print("Error getting SOS recipients: $e");
+      return [];
+    }
+  }
+
+  void _activateSOS() async {
+    setState(() => _isSOSLoading = true);
+
+    try {
+      // First check if location services are enabled
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        // Show dialog to enable location services
+        _showEnableLocationDialog();
+        return;
+      }
+
+      // Check permission again after user grants it
+      LocationPermission permission = await Geolocator.checkPermission();
+
+      if (permission == LocationPermission.denied) {
+        // Request permission again
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          _showError('Location permission denied. Please enable location in settings.');
+          return;
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        _showError('Location permission permanently denied. Please enable location in app settings.');
+        return;
+      }
+
+      // Now send SOS alert
+      await _sosService.sendSOSAlert();
+
+      // Immediately update state to show green button
+      if (mounted) {
+        setState(() {
+          _isSOSActive = true;
+        });
+        // Refresh to get the actual SOS ID
+        _checkActiveSOS();
+      }
+
+      // Show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("SOS Alert activated! Location shared with all connections."),
+          backgroundColor: Colors.green,
+          duration: Duration(seconds: 5),
+          action: SnackBarAction(
+            label: "Cancel SOS",
+            textColor: Colors.white,
+            onPressed: () {
+              _cancelSOS();
+            },
+          ),
+        ),
+      );
+
+      // Show SOS active indicator
+      _showSOSActiveIndicator();
+
+    } catch (e) {
+      print("Error activating SOS: $e");
+
+      // Show more specific error message
+      if (e.toString().contains('PERMISSION_DENIED')) {
+        _showError('Location permission denied. Please enable location access.');
+      } else if (e.toString().contains('SERVICE_DISABLED')) {
+        _showError('Location services are disabled. Please enable location services.');
+      } else {
+        _showError('Failed to activate SOS. Error: ${e.toString()}');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSOSLoading = false);
+      }
+    }
+  }
+
+  void _showEnableLocationDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text("Enable Location Services"),
+        content: Text("Location services are disabled. Please enable location services to use SOS feature."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text("Cancel"),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              // Open location settings
+              await Geolocator.openLocationSettings();
+              // Try again after user enables location
+              _activateSOS();
+            },
+            child: Text("Open Settings"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _cancelSOS() async {
+    if (_activeSOSId != null) {
+      await _sosService.cancelSOSAlert(_activeSOSId!);
+    }
+
+    setState(() {
+      _isSOSActive = false;
+      _activeSOSId = null;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text("SOS Alert cancelled. Location sharing stopped."),
+        backgroundColor: Colors.green,
+        duration: Duration(seconds: 3),
+      ),
+    );
+  }
+
+  void _showSOSActiveIndicator() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: Colors.red,
+        title: Row(
+          children: [
+            Icon(Icons.emergency, color: Colors.white, size: 30),
+            SizedBox(width: 12),
+            Text(
+              "SOS ACTIVE",
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 22,
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.location_on, color: Colors.white, size: 50),
+            SizedBox(height: 16),
+            Text(
+              "Your location is being shared",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            SizedBox(height: 8),
+            Text(
+              "with all your connections",
+              style: TextStyle(
+                color: Colors.white.withOpacity(0.9),
+                fontSize: 14,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              "OK",
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+        duration: Duration(seconds: 3),
+      ),
+    );
   }
 
   @override
@@ -290,14 +658,93 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
           ),
         ),
 
-        // Notifications icon
-        IconButton(
-          icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 35),
-          onPressed: () {
-            // TODO: Handle notifications tap
-          },
-        ),
+        // Notifications icon with SOS alert badge
+        _buildNotificationBell(),
       ],
+    );
+  }
+
+  // ---------------- NOTIFICATION BELL WITH BADGE ----------------
+  Widget _buildNotificationBell() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return IconButton(
+        icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 35),
+        onPressed: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => NotificationsScreen()),
+          );
+        },
+      );
+    }
+
+    // Query notifications with active SOS alerts
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('notifications')
+          .where('type', isEqualTo: 'sos_alert')
+          .snapshots(),
+      builder: (context, snapshot) {
+        int activeSOSCount = 0;
+        
+        if (snapshot.hasData && snapshot.data != null) {
+          // Count notifications where sosData.status is 'active'
+          activeSOSCount = snapshot.data!.docs.where((doc) {
+            final data = doc.data() as Map<String, dynamic>;
+            final sosData = data['sosData'] as Map<String, dynamic>?;
+            final status = sosData?['status'] as String?;
+            return status == 'active';
+          }).length;
+        }
+        
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            IconButton(
+              icon: Icon(
+                Icons.notifications_none_outlined,
+                color: Color(0xFF2E96B2),
+                size: 35,
+              ),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => NotificationsScreen()),
+                );
+              },
+            ),
+            if (activeSOSCount > 0)
+              Positioned(
+                right: 8,
+                top: 8,
+                child: Container(
+                  padding: EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.red,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                  ),
+                  constraints: BoxConstraints(
+                    minWidth: 18,
+                    minHeight: 18,
+                  ),
+                  child: Center(
+                    child: Text(
+                      activeSOSCount > 99 ? '99+' : '$activeSOSCount',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -799,50 +1246,99 @@ class _FamilyConnectScreenState extends State<FamilyConnectScreen> {
   Widget _buildSOSSection() {
     return Column(
       children: [
-        // SOS Circle Button - Made smaller and responsive
+        // SOS Circle Button
         Center(
           child: GestureDetector(
-            onTap: _showSOSDialog,
-            child: Container(
-              width: 120, // Further reduced
-              height: 120, // Further reduced
-              decoration: BoxDecoration(
-                color: sosColor,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: sosColor.withOpacity(0.4),
-                    blurRadius: 20,
-                    offset: Offset(0, 10),
+            onTap: _isSOSLoading ? null : _showSOSDialog,
+            child: Stack(
+              children: [
+                Container(
+                  width: 140,
+                  height: 140,
+                  decoration: BoxDecoration(
+                    color: _isSOSActive ? Colors.green : sosColor,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: (_isSOSActive ? Colors.green : sosColor).withOpacity(0.4),
+                        blurRadius: 20,
+                        offset: Offset(0, 10),
+                      ),
+                      if (_isSOSActive)
+                        BoxShadow(
+                          color: Colors.green.withOpacity(0.6),
+                          blurRadius: 30,
+                          spreadRadius: 2,
+                        ),
+                    ],
                   ),
-                ],
-              ),
-              child: const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.emergency, color: Colors.white, size: 32),
-                  SizedBox(height: 6),
-                  Text(
-                    'SOS',
-                    style: TextStyle(
+                  child: _isSOSLoading
+                      ? Center(
+                    child: CircularProgressIndicator(
                       color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
+                      strokeWidth: 3,
+                    ),
+                  )
+                      : Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          _isSOSActive ? Icons.check_circle : Icons.emergency,
+                          color: Colors.white,
+                          size: 40,
+                        ),
+                        SizedBox(height: 8),
+                        Text(
+                          _isSOSActive ? 'SOS ACTIVE' : 'SOS',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: _isSOSActive ? 18 : 24,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (_isSOSActive)
+                          Text(
+                            'Tap to cancel',
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.9),
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                if (_isSOSActive)
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: Container(
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
         const SizedBox(height: 16),
 
         // Instruction Text
-        const Center(
+        Center(
           child: Text(
-            'Tap to activate emergency alert',
+            _isSOSLoading
+                ? 'Activating SOS...'
+                : _isSOSActive
+                ? 'SOS is active - Location is being shared'
+                : 'Tap to activate emergency alert',
             style: TextStyle(
-              color: Colors.black54,
+              color: _isSOSLoading ? Colors.orange : (_isSOSActive ? Colors.green : Colors.black54),
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
