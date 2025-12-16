@@ -1,9 +1,143 @@
+// lib/services/enhanced_medication_service.dart
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+class MedicationDatabaseService {
+  // Singleton instance
+  static final MedicationDatabaseService _instance = MedicationDatabaseService._internal();
+  factory MedicationDatabaseService() => _instance;
+  MedicationDatabaseService._internal();
+
+  // Loaded medications from JSON
+  List<Map<String, dynamic>> _medications = [];
+  bool _isLoaded = false;
+
+  // Initialize and load data
+  Future<void> initialize() async {
+    if (_isLoaded) return;
+
+    try {
+      final jsonString = await rootBundle.loadString('assets/medications.json');
+      final List<dynamic> jsonList = json.decode(jsonString);
+
+      _medications = jsonList.map((item) {
+        return Map<String, dynamic>.from(item);
+      }).toList();
+
+      _isLoaded = true;
+      if (kDebugMode) {
+        print('✅ Loaded ${_medications.length} medications from JSON database');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('❌ Error loading medication database: $e');
+      }
+      _medications = [];
+    }
+  }
+
+  // Search medications
+  List<Map<String, dynamic>> searchMedications(String query) {
+    if (query.isEmpty) {
+      // Return popular medications (first 10)
+      return _medications.take(10).toList();
+    }
+
+    final lowerQuery = query.toLowerCase();
+    final results = <Map<String, dynamic>>[];
+
+    for (var medication in _medications) {
+      final name = medication['name']?.toString().toLowerCase() ?? '';
+      final generic = medication['genericName']?.toString().toLowerCase() ?? '';
+      final category = medication['category']?.toString().toLowerCase() ?? '';
+      final uses = (medication['commonUses'] as List<dynamic>?)?.join(' ').toLowerCase() ?? '';
+
+      if (name.contains(lowerQuery) ||
+          generic.contains(lowerQuery) ||
+          category.contains(lowerQuery) ||
+          uses.contains(lowerQuery)) {
+        results.add(medication);
+      }
+    }
+
+    // Sort by relevance (exact matches first)
+    results.sort((a, b) {
+      final aName = a['name']?.toString().toLowerCase() ?? '';
+      final bName = b['name']?.toString().toLowerCase() ?? '';
+
+      if (aName == lowerQuery) return -1;
+      if (bName == lowerQuery) return 1;
+
+      if (aName.startsWith(lowerQuery)) return -1;
+      if (bName.startsWith(lowerQuery)) return 1;
+
+      return aName.compareTo(bName);
+    });
+
+    return results;
+  }
+
+  // Get medication by name
+  Map<String, dynamic>? getMedicationByName(String name) {
+    final lowerName = name.toLowerCase();
+
+    for (var medication in _medications) {
+      final medName = medication['name']?.toString().toLowerCase() ?? '';
+      final genericName = medication['genericName']?.toString().toLowerCase() ?? '';
+
+      if (medName == lowerName || genericName == lowerName) {
+        return medication;
+      }
+    }
+
+    return null;
+  }
+
+  // Get medications by category
+  List<Map<String, dynamic>> getMedicationsByCategory(String category) {
+    final lowerCategory = category.toLowerCase();
+    return _medications
+        .where((med) => (med['category']?.toString().toLowerCase() ?? '') == lowerCategory)
+        .toList();
+  }
+
+  // Get all categories
+  List<String> getAllCategories() {
+    final categories = <String>{};
+    for (var medication in _medications) {
+      final category = medication['category']?.toString();
+      if (category != null) {
+        categories.add(category);
+      }
+    }
+    return categories.toList()..sort();
+  }
+
+  // Get popular medications (first 15)
+  List<Map<String, dynamic>> getPopularMedications() {
+    return _medications.take(15).toList();
+  }
+
+  // Get all medications
+  List<Map<String, dynamic>> getAllMedications() {
+    return List.from(_medications);
+  }
+
+  // Check if database is loaded
+  bool get isLoaded => _isLoaded;
+
+  // Get medication count
+  int get count => _medications.length;
+}
+
 class EnhancedMedicationService {
-  // Local fallback for common medications
+  // JSON database service
+  static final MedicationDatabaseService _databaseService = MedicationDatabaseService();
+
+  // Your existing local medications
   static final List<Map<String, dynamic>> _localMedications = [
     {
       'name': 'Panadol',
@@ -239,51 +373,64 @@ class EnhancedMedicationService {
   // Cache for API results
   static final Map<String, Map<String, dynamic>> _cache = {};
 
-  // ==================== IMPROVED SEARCH FUNCTIONS ====================
+  // Initialize the service
+  static Future<void> initialize() async {
+    await _databaseService.initialize();
+  }
 
-  // Improved search function with better matching
+  // ==================== ENHANCED SEARCH FUNCTIONS ====================
+
+  // Enhanced search combining all sources
   static Future<List<Map<String, dynamic>>> searchMedications(String query) async {
     final allResults = <Map<String, dynamic>>[];
     final lowerQuery = query.trim().toLowerCase();
 
     if (lowerQuery.isEmpty) {
-      // Return popular medications when query is empty
-      return _localMedications.take(8).toList();
+      return _getPopularMedications();
     }
 
-    // 1. Search in local medications with better matching
+    // 1. Search in local medications (highest priority)
     for (var med in _localMedications) {
       if (_improvedMatchesSearch(med, lowerQuery)) {
         allResults.add(_formatMedicationForDisplay(med));
       }
     }
 
-    // 2. Try API search if local results are limited
+    // 2. Search in JSON database
+    if (_databaseService.isLoaded) {
+      final databaseResults = _databaseService.searchMedications(lowerQuery);
+      for (var med in databaseResults) {
+        // Avoid duplicates
+        if (!_isDuplicate(allResults, med)) {
+          allResults.add(_formatMedicationForDisplay(med));
+        }
+      }
+    }
+
+    // 3. Try API search as fallback (only if we have few results)
     if (allResults.length < 5 && query.length >= 3) {
       try {
         final apiResults = await _searchRxNorm(query);
-
         for (var apiMed in apiResults) {
-          // Don't add duplicates
-          final apiName = apiMed['name']?.toString().toLowerCase() ?? '';
-          if (!allResults.any((localMed) =>
-          (localMed['name']?.toString().toLowerCase() ?? '') == apiName)) {
+          if (!_isDuplicate(allResults, apiMed)) {
             allResults.add(_formatMedicationForDisplay(apiMed));
           }
         }
       } catch (e) {
-        // Continue with local results only
+        // API failed, continue with what we have
+        if (kDebugMode) {
+          print('API search failed: $e');
+        }
       }
     }
 
-    // 3. Sort by relevance (exact matches first, then partial)
+    // Sort by relevance
     allResults.sort((a, b) {
       final aName = a['name']?.toString().toLowerCase() ?? '';
       final bName = b['name']?.toString().toLowerCase() ?? '';
       final aGeneric = a['genericName']?.toString().toLowerCase() ?? '';
       final bGeneric = b['genericName']?.toString().toLowerCase() ?? '';
 
-      // Score each result
       int scoreA = _calculateMatchScore(aName, aGeneric, lowerQuery);
       int scoreB = _calculateMatchScore(bName, bGeneric, lowerQuery);
 
@@ -291,8 +438,130 @@ class EnhancedMedicationService {
     });
 
     // Remove duplicates and return
-    return _removeDuplicates(allResults);
+    return _removeDuplicates(allResults).take(20).toList();
   }
+
+  // Check for duplicates
+  static bool _isDuplicate(List<Map<String, dynamic>> results, Map<String, dynamic> med) {
+    final medName = med['name']?.toString().toLowerCase() ?? '';
+    return results.any((result) =>
+    (result['name']?.toString().toLowerCase() ?? '') == medName);
+  }
+
+  // Get popular medications from all sources
+  static List<Map<String, dynamic>> _getPopularMedications() {
+    final popular = <Map<String, dynamic>>[];
+
+    // Add local medications first
+    popular.addAll(_localMedications.take(8));
+
+    // Add from database
+    if (_databaseService.isLoaded) {
+      final databasePopular = _databaseService.getPopularMedications();
+      for (var med in databasePopular) {
+        if (popular.length >= 15) break;
+        if (!_isDuplicate(popular, med)) {
+          popular.add(_formatMedicationForDisplay(med));
+        }
+      }
+    }
+
+    return popular;
+  }
+
+  // Get medication details from any source
+  static Future<Map<String, dynamic>> getMedicationDetails(String name) async {
+    final lowerName = name.toLowerCase();
+
+    // 1. Check cache first
+    if (_cache.containsKey(lowerName)) {
+      return _cache[lowerName]!;
+    }
+
+    // 2. Check local medications
+    for (var med in _localMedications) {
+      final medName = med['name']?.toString().toLowerCase() ?? '';
+      final genericName = med['genericName']?.toString().toLowerCase() ?? '';
+
+      if (medName == lowerName || genericName == lowerName) {
+        // Cache the result
+        _cache[lowerName] = med;
+        return med;
+      }
+    }
+
+    // 3. Check JSON database
+    if (_databaseService.isLoaded) {
+      final databaseMed = _databaseService.getMedicationByName(name);
+      if (databaseMed != null) {
+        _cache[lowerName] = databaseMed;
+        return databaseMed;
+      }
+    }
+
+    // 4. Try API for non-local medications
+    try {
+      final apiDetails = await _getAPIDetails(name);
+      if (apiDetails.isNotEmpty) {
+        // Cache the result
+        _cache[lowerName] = apiDetails;
+        return apiDetails;
+      }
+    } catch (e) {
+      // Continue to basic medication
+    }
+
+    // 5. Return a basic structure if nothing found
+    return _createBasicMedication(name);
+  }
+
+  // Get all categories from all sources
+  static List<String> getCategories() {
+    final categories = <String>{};
+
+    // From local medications
+    for (var med in _localMedications) {
+      final category = med['category']?.toString();
+      if (category != null) {
+        categories.add(category);
+      }
+    }
+
+    // From database
+    if (_databaseService.isLoaded) {
+      categories.addAll(_databaseService.getAllCategories());
+    }
+
+    categories.add('Other');
+    return categories.toList()..sort();
+  }
+
+  // Get medications by category from all sources
+  static List<Map<String, dynamic>> getMedicationsByCategory(String category) {
+    final medications = <Map<String, dynamic>>[];
+    final lowerCategory = category.toLowerCase();
+
+    // From local
+    for (var med in _localMedications) {
+      if ((med['category']?.toString().toLowerCase() ?? '') == lowerCategory) {
+        medications.add(_formatMedicationForDisplay(med));
+      }
+    }
+
+    // From database
+    if (_databaseService.isLoaded) {
+      final databaseMeds = _databaseService.getMedicationsByCategory(category);
+      for (var med in databaseMeds) {
+        if (!_isDuplicate(medications, med)) {
+          medications.add(_formatMedicationForDisplay(med));
+        }
+      }
+    }
+
+    return medications;
+  }
+
+  // ==================== HELPER METHODS ====================
 
   // Format medication for proper display
   static Map<String, dynamic> _formatMedicationForDisplay(Map<String, dynamic> med) {
@@ -460,70 +729,6 @@ class EnhancedMedicationService {
     if (_checkAbbreviations(query, name, generic)) score += 10;
 
     return score;
-  }
-
-  // ==================== EXISTING METHODS ====================
-
-  // Get popular medication names (first 10 from local list)
-  static List<String> getPopularMedications() {
-    return _localMedications
-        .take(10)
-        .map((med) => med['name'] as String)
-        .toList();
-  }
-
-  // Get all categories from local medications
-  static List<String> getCategories() {
-    final categories = _localMedications
-        .map((med) => med['category'] as String)
-        .toSet()
-        .toList();
-    categories.add('Other');
-    return categories;
-  }
-
-  // Get medications by category
-  static List<Map<String, dynamic>> getMedicationsByCategory(String category) {
-    return _localMedications
-        .where((med) => (med['category'] as String).toLowerCase() == category.toLowerCase())
-        .toList();
-  }
-
-  // Get medication details
-  static Future<Map<String, dynamic>> getMedicationDetails(String name) async {
-    final lowerName = name.toLowerCase();
-
-    // 1. Check cache first
-    if (_cache.containsKey(lowerName)) {
-      return _cache[lowerName]!;
-    }
-
-    // 2. Check local medications
-    for (var med in _localMedications) {
-      final medName = med['name']?.toString().toLowerCase() ?? '';
-      final genericName = med['genericName']?.toString().toLowerCase() ?? '';
-
-      if (medName == lowerName || genericName == lowerName) {
-        // Cache the result
-        _cache[lowerName] = med;
-        return med;
-      }
-    }
-
-    // 3. Try API for non-local medications
-    try {
-      final apiDetails = await _getAPIDetails(name);
-      if (apiDetails.isNotEmpty) {
-        // Cache the result
-        _cache[lowerName] = apiDetails;
-        return apiDetails;
-      }
-    } catch (e) {
-      // Continue to basic medication
-    }
-
-    // 4. Return a basic structure if nothing found
-    return _createBasicMedication(name);
   }
 
   static bool _matchesSearch(Map<String, dynamic> med, String query) {
@@ -930,11 +1135,30 @@ class EnhancedMedicationService {
 
   static void printAllMedicationNames() {
     print("=== ALL MEDICATIONS IN DATABASE ===");
-    print("Total: ${_localMedications.length}");
+    print("Local medications: ${_localMedications.length}");
+
+    if (_databaseService.isLoaded) {
+      print("JSON database medications: ${_databaseService.count}");
+      print("Total: ${_localMedications.length + _databaseService.count}");
+    } else {
+      print("Total: ${_localMedications.length} (JSON database not loaded)");
+    }
+
+    print("\nLocal medications:");
     for (var i = 0; i < _localMedications.length; i++) {
       final med = _localMedications[i];
       print("${i + 1}. ${med['name']} (${med['genericName']}) - ${med['category']}");
     }
+
+    if (_databaseService.isLoaded) {
+      print("\nJSON database sample (first 10):");
+      final dbMeds = _databaseService.getAllMedications().take(10);
+      var count = 1;
+      for (var med in dbMeds) {
+        print("${count++}. ${med['name']} (${med['genericName']}) - ${med['category']}");
+      }
+    }
+
     print("===================================");
   }
 
@@ -943,7 +1167,7 @@ class EnhancedMedicationService {
     final results = await searchMedications(query);
     print("Found ${results.length} results");
     for (var med in results) {
-      print("  - ${med['name']} (${med['category']})");
+      print("  - ${med['name']} (${med['category']}) [${med['source']}]");
     }
     print("===================================");
   }
@@ -966,7 +1190,14 @@ class EnhancedMedicationService {
       }
     }
 
-    print("Total matches: $matches");
+    print("Local matches: $matches");
+
+    if (_databaseService.isLoaded) {
+      final dbMatches = _databaseService.searchMedications(query).length;
+      print("Database matches: $dbMatches");
+      print("Total matches: ${matches + dbMatches}");
+    }
+
     print("===================================\n");
   }
 
@@ -980,6 +1211,18 @@ class EnhancedMedicationService {
       if (name.isNotEmpty) allNames.add(name);
       if (genericName.isNotEmpty) allNames.add(genericName);
     }
+
+    if (_databaseService.isLoaded) {
+      final dbMeds = _databaseService.getAllMedications();
+      for (var med in dbMeds) {
+        final name = med['name']?.toString() ?? '';
+        final genericName = med['genericName']?.toString() ?? '';
+
+        if (name.isNotEmpty) allNames.add(name);
+        if (genericName.isNotEmpty) allNames.add(genericName);
+      }
+    }
+
     return allNames.toList();
   }
 
@@ -1036,7 +1279,29 @@ class EnhancedMedicationService {
       }
     }
 
-    // Limit to 5 suggestions
-    return similar.take(5).toList();
+    // Check database if loaded
+    if (_databaseService.isLoaded) {
+      final dbResults = _databaseService.searchMedications(name);
+      for (var med in dbResults) {
+        if (similar.length >= 10) break;
+        final medName = med['name']?.toString() ?? '';
+        if (!similar.contains(medName)) {
+          similar.add(medName);
+        }
+      }
+    }
+
+    // Limit to 10 suggestions
+    return similar.take(10).toList();
+  }
+
+  // Get medication statistics
+  static Map<String, dynamic> getStatistics() {
+    return {
+      'localMedications': _localMedications.length,
+      'databaseMedications': _databaseService.isLoaded ? _databaseService.count : 0,
+      'totalCacheEntries': _cache.length,
+      'databaseLoaded': _databaseService.isLoaded,
+    };
   }
 }

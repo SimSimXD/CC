@@ -45,9 +45,9 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
 
       // Test search for common medications
       print("\n--- TESTING SEARCH ---");
-      await EnhancedMedicationService.testSearch("Chlorpheniramine");
-      await EnhancedMedicationService.testSearch("Paracetamol");
-      await EnhancedMedicationService.testSearch("Ibuprofen");
+      await _testEnhancedSearch("Chlorpheniramine");
+      await _testEnhancedSearch("Paracetamol");
+      await _testEnhancedSearch("Ibuprofen");
 
       // Test OCR service without camera
       print("\n--- TESTING OCR MATCHING ---");
@@ -64,6 +64,17 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
     searchCtrl.dispose();
     _ocrService.dispose();
     super.dispose();
+  }
+
+  // NEW: Test enhanced search
+  Future<void> _testEnhancedSearch(String query) async {
+    print("=== TESTING ENHANCED SEARCH FOR: '$query' ===");
+    final results = await EnhancedMedicationService.searchMedications(query);
+    print("Found ${results.length} results");
+    for (var med in results) {
+      print("  - ${med['name']} (${med['category']}) [${med['source']}]");
+    }
+    print("===================================");
   }
 
   // TEST FUNCTION: Test OCR without camera
@@ -92,19 +103,16 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
     }
   }
 
+  // UPDATED: Load popular medications using search with empty query
   Future<void> _loadPopularMedications() async {
     setState(() => isLoading = true);
     try {
-      final popularNames = EnhancedMedicationService.getPopularMedications();
-      final results = <MedicationDatabaseEntry>[];
-
-      for (var name in popularNames.take(8)) {
-        final details = await EnhancedMedicationService.getMedicationDetails(name);
-        results.add(MedicationDatabaseEntry.fromMap(details));
-      }
+      // Use search with empty query to get popular medications
+      final results = await EnhancedMedicationService.searchMedications("");
+      final databaseEntries = results.map((map) => MedicationDatabaseEntry.fromMap(map)).toList();
 
       setState(() {
-        searchResults = results;
+        searchResults = databaseEntries;
         isLoading = false;
         showManualAddOption = false;
       });
@@ -222,18 +230,48 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
         ),
-        title: Row(
+        titlePadding: EdgeInsets.only(top: 8, left: 24, right: 24, bottom: 8),
+        contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        actionsPadding: EdgeInsets.all(20),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.camera_alt, color: Color(0xFF2E96B2)),
-            SizedBox(width: 10),
-            Text('Detected Medications'),
-            Spacer(),
-            Chip(
-              label: Text('${results.length} found'),
-              backgroundColor: Color(0xFF2E96B2).withOpacity(0.1),
+            SizedBox(height: 20),
+            Row(
+              children: [
+                Icon(Icons.camera_alt, color: Color(0xFF2E96B2), size: 24),
+                SizedBox(width: 10),
+                Text(
+                  'Detected Medications',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 8),
+            Align(
+              alignment: Alignment.topRight,
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Color(0xFF2E96B2).withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${results.length} found',
+                  style: TextStyle(
+                    color: Color(0xFF2E96B2),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
             ),
           ],
         ),
+        // ... rest of your content stays the same
         content: Container(
           width: double.maxFinite,
           constraints: BoxConstraints(maxHeight: 400),
@@ -396,78 +434,195 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
   void _showNoResultsDialog() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.search_off, color: Colors.orange),
-            SizedBox(width: 10),
-            Text('No Medications Found'),
-          ],
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Try these test options:'),
-            SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _testWithText("Chlorpheniramine");
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Color(0xFF2E96B2),
-                minimumSize: Size(double.infinity, 45),
+        elevation: 4,
+        child: Container(
+          width: MediaQuery.of(context).size.width * 0.85,
+          padding: EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // Icon & Title
+              Container(
+                padding: EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.search_off,
+                  size: 40,
+                  color: Colors.orange,
+                ),
               ),
-              child: Text('Test: "Chlorpheniramine"', style: TextStyle(color: Colors.white)),
-            ),
-            SizedBox(height: 10),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _testWithText("Paracetamol");
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.orange,
-                minimumSize: Size(double.infinity, 45),
+
+              SizedBox(height: 20),
+
+              // Title
+              Text(
+                'No Medications Found',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey[800],
+                ),
+                textAlign: TextAlign.center,
               ),
-              child: Text('Test: "Paracetamol"', style: TextStyle(color: Colors.white)),
-            ),
-            SizedBox(height: 10),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _testWithText("Ibuprofen");
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green,
-                minimumSize: Size(double.infinity, 45),
+
+              SizedBox(height: 12),
+
+              // Description
+              Text(
+                'Try these options to find or add your medication:',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey[600],
+                ),
+                textAlign: TextAlign.center,
               ),
-              child: Text('Test: "Ibuprofen"', style: TextStyle(color: Colors.white)),
-            ),
-            SizedBox(height: 16),
-            Divider(),
-            SizedBox(height: 10),
-            Text('Or add manually:'),
-            SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _showManualAddDialog();
-              },
-              style: OutlinedButton.styleFrom(
-                minimumSize: Size(double.infinity, 45),
-                side: BorderSide(color: Color(0xFF2E96B2)),
+
+              SizedBox(height: 24),
+
+              // Options Grid
+              Column(
+                children: [
+                  // Manual Add Button
+                  Container(
+                    width: double.infinity,
+                    margin: EdgeInsets.only(bottom: 12),
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _showManualAddDialog();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: Color(0xFF2E96B2),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: Color(0xFF2E96B2), width: 1.5),
+                        ),
+                        padding: EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                        elevation: 0,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.add_circle_outline, size: 20),
+                          SizedBox(width: 10),
+                          Text(
+                            'Add Manually',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // Retry Camera Button
+                  Container(
+                    width: double.infinity,
+                    margin: EdgeInsets.only(bottom: 12),
+                    child: ElevatedButton.icon(
+                      onPressed: _handleCameraScan,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Color(0xFF2E96B2),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                        elevation: 2,
+                        shadowColor: Color(0xFF2E96B2).withOpacity(0.3),
+                      ),
+                      icon: Icon(Icons.camera_alt, size: 20),
+                      label: Text(
+                        'Try Camera Again',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Quick Test Buttons Section
+                  if (kDebugMode) ...[
+                    SizedBox(height: 16),
+                    Divider(height: 1, color: Colors.grey[300]),
+                    SizedBox(height: 12),
+
+                    Text(
+                      'Quick Tests:',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+
+                    SizedBox(height: 12),
+
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        _buildTestButton('Paracetamol', Colors.green),
+                        _buildTestButton('Ibuprofen', Colors.blue),
+                        _buildTestButton('Amoxicillin', Colors.purple),
+                      ],
+                    ),
+                  ],
+                ],
               ),
-              child: Text('Add Medication Manually', style: TextStyle(color: Color(0xFF2E96B2))),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Try Camera Again'),
+
+              SizedBox(height: 8),
+
+              // Cancel Button
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(
+                  'Cancel',
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+// Helper method for test buttons
+  Widget _buildTestButton(String text, Color color) {
+    return ElevatedButton(
+      onPressed: () {
+        Navigator.pop(context);
+        _testWithText(text);
+      },
+      style: ElevatedButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        elevation: 1,
+      ),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 12),
       ),
     );
   }
@@ -783,23 +938,12 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
               ),
             ),
           ),
-          // DEBUG BUTTON (only in debug mode)
-          if (kDebugMode)
-            Positioned(
-              bottom: 100,
-              right: 20,
-              child: FloatingActionButton.small(
-                onPressed: _runDebugTests,
-                backgroundColor: Colors.grey,
-                child: Icon(Icons.bug_report),
-              ),
-            ),
         ],
       ),
     );
   }
 
-  // DEBUG TESTS
+  // DEBUG TESTS - UPDATED
   Future<void> _runDebugTests() async {
     print("=== RUNNING DEBUG TESTS ===");
 
@@ -807,12 +951,22 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
     print("\n1. Database Test:");
     EnhancedMedicationService.printAllMedicationNames();
 
-    // Test search
+    // Test search using new method
     print("\n2. Search Test:");
-    await EnhancedMedicationService.testSearch("Chlorpheniramine");
+    await _testEnhancedSearch("Chlorpheniramine");
+
+    // Test empty search (should show popular)
+    print("\n3. Empty Search Test (Popular Medications):");
+    final popular = await EnhancedMedicationService.searchMedications("");
+    print("Popular medications loaded: ${popular.length}");
+
+    // Test statistics
+    print("\n4. Statistics Test:");
+    final stats = EnhancedMedicationService.getStatistics();
+    print("Statistics: $stats");
 
     // Test OCR
-    print("\n3. OCR Test:");
+    print("\n5. OCR Test:");
     await _testOCRWithoutCamera();
 
     print("\n=== DEBUG TESTS COMPLETE ===");
@@ -862,6 +1016,24 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
               );
             }).toList(),
           ),
+          // Show source if available
+          if (entry.source != null && entry.source!.isNotEmpty)
+            Container(
+              margin: EdgeInsets.only(top: 4),
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: _getSourceColor(entry.source!),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                entry.source!,
+                style: TextStyle(
+                  fontSize: 9,
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
         ],
       ),
       trailing: Icon(Icons.arrow_forward_ios, size: 16),
@@ -869,60 +1041,172 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
     );
   }
 
+  // Helper to get source color
+  Color _getSourceColor(String source) {
+    switch (source.toLowerCase()) {
+      case 'local':
+        return Colors.blue;
+      case 'kaggle':
+        return Colors.green;
+      case 'api':
+        return Colors.orange;
+      case 'basic':
+        return Colors.grey;
+      default:
+        return Color(0xFF2E96B2);
+    }
+  }
+
   Widget _buildEmptyState() {
-    return Center(
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(horizontal: 24, vertical: 40),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.medication_outlined, size: 80, color: Colors.grey[400]),
-          SizedBox(height: 20),
-          Text(
-            searchCtrl.text.isEmpty ? 'Search for medications above' : 'No medications found',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.grey[700]),
+          // Icon Section
+          Container(
+            padding: EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.grey[50],
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.medication_outlined,
+              size: 70,
+              color: Colors.grey[400],
+            ),
           ),
-          SizedBox(height: 10),
-          if (searchCtrl.text.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 40),
-              child: Text(
-                'Try a different search term or add it manually',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey[500]),
-              ),
+
+          SizedBox(height: 24),
+
+          // Title Section
+          Text(
+            searchCtrl.text.isEmpty
+                ? 'Search for Medications'
+                : 'No Results Found',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: Colors.grey[800],
             ),
-          if (searchCtrl.text.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 20),
-              child: ElevatedButton(
-                onPressed: _showManualAddDialog,
-                style: ElevatedButton.styleFrom(backgroundColor: Color(0xFF2E96B2)),
-                child: Text('Add "${searchCtrl.text}" manually'),
-              ),
-            ),
-          // Camera prompt
+          ),
+
+          SizedBox(height: 12),
+
+          // Description Section
           Padding(
-            padding: const EdgeInsets.only(top: 30),
-            child: Column(
-              children: [
-                Text('or', style: TextStyle(color: Colors.grey[500])),
-                SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: _isProcessingImage ? null : _handleCameraScan,
-                  icon: Icon(Icons.camera_alt),
-                  label: Text('Scan medication label'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Color(0xFF2E96B2),
-                    side: BorderSide(color: Color(0xFF2E96B2)),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Text(
+              searchCtrl.text.isEmpty
+                  ? 'Search by name or use camera to scan medication'
+                  : '"${searchCtrl.text}" is not founded',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                height: 1.4,
+                color: Colors.grey[600],
+              ),
+            ),
+          ),
+
+          SizedBox(height: 32),
+
+          // Actions Section
+          Column(
+            children: [
+              if (searchCtrl.text.isNotEmpty) ...[
+                // Manual Add Button for specific search
+                Container(
+                  width: double.infinity,
+                  margin: EdgeInsets.only(bottom: 12),
+                  child: ElevatedButton(
+                    onPressed: _showManualAddDialog,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Color(0xFF2E96B2),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      elevation: 1,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add, size: 20),
+                        SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            'Add "${searchCtrl.text}"',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                SizedBox(height: 10),
-                if (kDebugMode)
-                  TextButton(
-                    onPressed: _testOCRWithoutCamera,
-                    child: Text('Debug: Test OCR without camera', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                  ),
+
+                SizedBox(height: 16),
               ],
-            ),
+
+              // Camera Button
+              Container(
+                width: double.infinity,
+                margin: EdgeInsets.only(bottom: 12),
+                child: ElevatedButton.icon(
+                  onPressed: _isProcessingImage ? null : _handleCameraScan,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Color(0xFF2E96B2),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: Color(0xFF2E96B2), width: 1.5),
+                    ),
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    elevation: 0,
+                  ),
+                  icon: Icon(
+                    _isProcessingImage ? Icons.camera_outlined : Icons.camera_alt,
+                    size: 22,
+                  ),
+                  label: _isProcessingImage
+                      ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFF2E96B2),
+                        ),
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Processing...',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  )
+                      : Text(
+                    'Scan with Camera',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
