@@ -125,6 +125,30 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
     }
   }
 
+  // Helper method to format dosage quantity based on unit
+  String _formatDosage(double quantity, String unit) {
+    final cleanUnit = unit.toLowerCase();
+    // List of units that should be displayed as integers when possible
+    final integerUnits = [
+      'tablet(s)',
+      'capsule(s)',
+      'application(s)',
+      'pill(s)',
+      'patch',
+      'puff(s)',
+      'spray(s)',
+      'drops'
+    ];
+
+    if (integerUnits.contains(cleanUnit)) {
+      if (quantity % 1 == 0) {
+        return quantity.toInt().toString();
+      }
+    }
+    // For ml, mg, etc., or if not a whole number, return as is (double string)
+    return quantity.toString();
+  }
+
   // Method to build medication image/icon with minimal design
   Widget _buildMedicationImage(Medication med, bool isSuspended) {
     // Check for image path first
@@ -836,7 +860,7 @@ class _MedicationHomePageState extends State<MedicationHomePage> {
                                       ),
                                       SizedBox(height: 6),
                                       Text(
-                                        "${med.dosageQuantity} ${med.dosageUnit} • ${med.dosageForm}",
+                                        "${_formatDosage(med.dosageQuantity, med.dosageUnit)} ${med.dosageUnit} • ${med.dosageForm}",
                                         style: TextStyle(
                                           color: isSuspended ? Colors.grey[500] : Colors.grey[600],
                                           fontSize: 14,

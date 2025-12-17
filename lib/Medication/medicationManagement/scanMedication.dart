@@ -23,7 +23,8 @@ class MedicationOCRService {
     'ointment', 'syrup', 'drops', 'injection', 'mg', 'ml', 'g',
     'as', 'per', 'each', 'every', 'day', 'night', 'morning', 'evening',
     'times', 'hours', 'weeks', 'days', 'months', 'years', 'once',
-    'twice', 'thrice', 'before', 'after', 'during', 'between'
+    'twice', 'thrice', 'before', 'after', 'during', 'between',
+    'hr', 'hrs', 'hour', 'minute', 'min', 'sec'
   };
 
   MedicationOCRService()
@@ -34,13 +35,19 @@ class MedicationOCRService {
 
   Future<XFile?> pickImageFromCamera() async {
     try {
-      return await _imagePicker.pickImage(
+      final file = await _imagePicker.pickImage(
         source: ImageSource.camera,
         imageQuality: 90,
         maxWidth: 1600,
         maxHeight: 1200,
         preferredCameraDevice: CameraDevice.rear,
       );
+
+      if (file == null) {
+        _debugPrint("User cancelled camera");
+      }
+
+      return file;
     } catch (e) {
       _debugPrint("Camera error: $e");
       rethrow;
@@ -73,22 +80,28 @@ class MedicationOCRService {
   String cleanExtractedText(String rawText) {
     String cleaned = rawText;
 
-    // Remove ALL numbers and dosage information
+    // Use a more aggressive cleaning strategy
     final patternsToRemove = [
-      // Remove ALL dosage info
-      RegExp(r'\b\d+(\.\d+)?\s*(mg|g|mcg|ml|IU|%|mg\/ml|mcg\/ml|mg\/g)\b', caseSensitive: false),
-      RegExp(r'\b\d+\b'), // Remove standalone numbers
+      // 1. Remove special characters FIRST (keep spaces and dashes)
+      // This separates words attached to brackets immediately e.g. "(Med)" -> " Med "
+      RegExp(r'[^\w\s\-]'), 
 
-      // Remove instruction words
+      // 2. Remove dosage units explicitly
+      RegExp(r'\b(mg|g|mcg|ml|IU|%|mg\/ml|mcg\/ml|mg\/g)\b', caseSensitive: false),
+
+      // 3. Remove time indicators
+      RegExp(r'\b(hr|hrs|hour|hours|min|mins)\b', caseSensitive: false),
+
+      // 4. Remove standalone numbers (and decimals)
+      RegExp(r'\b\d+(\.\d+)?\b'),
+
+      // 5. Remove instruction words
       RegExp(r'\b(TAKE|USE|APPLY|DAILY|BEFORE|AFTER|WITH|FOR|EACH)\s+', caseSensitive: false),
 
-      // Remove form words (unless they're part of medication name)
+      // 6. Remove form words
       RegExp(r'\b(TABLET|CAPSULE|INJECTION|CREAM|OINTMENT|SYRUP|SUSPENSION|DROPS)\b', caseSensitive: false),
 
-      // Remove special characters
-      RegExp(r'[^\w\s]'),
-
-      // Replace multiple spaces
+      // 7. Simplify whitespace
       RegExp(r'\s+'),
     ];
 
@@ -96,13 +109,13 @@ class MedicationOCRService {
       cleaned = cleaned.replaceAll(pattern, ' ');
     }
 
-    // Split into words and filter out common words
+    // Split into words and filter
     final words = cleaned.split(' ').where((word) {
       final trimmed = word.trim();
       return trimmed.isNotEmpty &&
           trimmed.length >= 4 && // At least 4 characters
           !_ignoreWords.contains(trimmed.toLowerCase()) &&
-          !RegExp(r'^\d+$').hasMatch(trimmed);
+          !RegExp(r'^\d+$').hasMatch(trimmed); // Reject pure numbers
     }).toList();
 
     _debugPrint("Cleaned text words: $words");
@@ -118,18 +131,26 @@ class MedicationOCRService {
       final trimmed = word.trim();
       if (trimmed.isEmpty || trimmed.length < 4) continue;
 
-      // Medication names usually start with capital letter
-      if (trimmed[0].toUpperCase() == trimmed[0]) {
+      // STRICTER: Must start with a letter (A-Z or a-z)
+      // This prevents "12HR" or "{14" from passing if they survived cleaning
+      if (RegExp(r'^[a-zA-Z]').hasMatch(trimmed)) {
+        // Also check if it's not JUST a sequence of random chars (optional, but starts with letter is key)
         keywords.add(trimmed);
       }
     }
 
     // Also check 2-word combinations (like "Vitamin D")
     for (var i = 0; i < words.length - 1; i++) {
-      final twoWords = "${words[i]} ${words[i+1]}".trim();
-      if (twoWords.length >= 8) { // Longer phrase
-        keywords.add(twoWords);
-      }
+        final w1 = words[i].trim();
+        final w2 = words[i+1].trim();
+
+        // Ensure both parts look valid
+        if (RegExp(r'^[a-zA-Z]').hasMatch(w1) && RegExp(r'^[a-zA-Z]').hasMatch(w2)) {
+            final twoWords = "$w1 $w2";
+            if (twoWords.length >= 8) { // Longer phrase
+                keywords.add(twoWords);
+            }
+        }
     }
 
     _debugPrint("Extracted keywords: ${keywords.toList()}");
@@ -340,15 +361,16 @@ class MedicationOCRService {
 
   // ==================== MAIN DETECTION PIPELINE ====================
 
-  Future<DetectionResult> detectMedicationFromCamera() async {
+  // CHANGED: Return type is now nullable
+  Future<DetectionResult?> detectMedicationFromCamera() async {
     try {
       _debugPrint("=== STARTING DETECTION ===");
 
       // 1. Capture image
       final image = await pickImageFromCamera();
       if (image == null) {
-        _debugPrint("No image selected");
-        return DetectionResult.empty('No image selected');
+        _debugPrint("User cancelled camera");
+        return null; // Return null to indicate cancellation
       }
 
       _debugPrint("Image captured at ${image.path}");
@@ -415,8 +437,15 @@ class MedicationOCRService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> detectAndSearchMedication() async {
+  // CHANGED: Return type is now nullable
+  Future<List<Map<String, dynamic>>?> detectAndSearchMedication() async {
     final result = await detectMedicationFromCamera();
+
+    // Check if result is null (cancelled)
+    if (result == null) {
+      _debugPrint("Camera was cancelled by user");
+      return null; // Return null to indicate cancellation
+    }
 
     if (!result.success) {
       _debugPrint("Detection failed: ${result.errorMessage}");

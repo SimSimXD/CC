@@ -8,9 +8,13 @@ import 'package:intl/intl.dart';
 import 'FamilyConnect/familyConnect.dart';
 import 'FamilyConnect/NotificationsScreen.dart';
 import 'package:care_companion/NutritionTracking/HydrationTracker.dart';
-import 'NutritionTracking/HydrationTracker.dart';
 import 'Medication/medicationHome.dart';
 import '../ReminderModule/notificationEntry.dart';
+import 'AccountManagement/profile.dart'; // Added
+import 'AccountManagement/StartPage.dart'; // Added
+import 'FamilyConnect/ManageConnections.dart'; // Added
+import 'FamilyConnect/ElderlyMedicationDashboard.dart'; // Added
+
 
 
 class HomePage extends StatefulWidget {
@@ -27,11 +31,19 @@ class _HomePageState extends State<HomePage> {
 
   String userName = "";
   int _selectedIndex = 0;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>(); // Added
+
+  // Drawer data
+  bool _isLoading = true;
+  List<Map<String, dynamic>> _elderlyConnections = [];
+  List<Map<String, dynamic>> _caregiverConnections = [];
+  final Color primaryColor = const Color(0xFF2E96B2);
 
   @override
   void initState() {
     super.initState();
     fetchUserName();
+    _fetchConnections(); // Added
   }
 
   Future<void> fetchUserName() async {
@@ -44,8 +56,41 @@ class _HomePageState extends State<HomePage> {
         .get();
 
     setState(() {
-      userName = doc.data()?["userName"] ?? "User";
+      userName = doc.data()?["userName"] ?? doc.data()?['UserName'] ?? "User"; // Updated to check both cases
     });
+  }
+
+  // Added fetch connections logic
+  Future<void> _fetchConnections() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+
+      // Fetch elderly connections
+      final elderlySnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('elderlyConnections')
+          .get();
+
+      // Fetch caregiver connections
+      final caregiverSnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('caregiverConnections')
+          .get();
+
+      if (mounted) {
+        setState(() {
+          _elderlyConnections = elderlySnapshot.docs.map((doc) => doc.data()).toList();
+          _caregiverConnections = caregiverSnapshot.docs.map((doc) => doc.data()).toList();
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      print("Error fetching connections: $e");
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   // Generate 7 days (Mon–Sun)
@@ -65,7 +110,9 @@ class _HomePageState extends State<HomePage> {
     ];
 
     return Scaffold(
+      key: _scaffoldKey, // Added key
       backgroundColor: Color(0xFFF8FAFB),
+      drawer: _buildDrawer(), // Added drawer
       body: IndexedStack(index: _selectedIndex, children: pages),
       bottomNavigationBar: _modernBottomNav(),
     );
@@ -100,26 +147,29 @@ class _HomePageState extends State<HomePage> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              colors: [Color(0xFF2E96B2), Color(0xFF3AA8C6)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Color(0xFF2E96B2).withOpacity(0.3),
-                blurRadius: 8,
-                offset: Offset(0, 4),
+        GestureDetector(
+          onTap: () => _scaffoldKey.currentState?.openDrawer(), // Added open drawer
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [Color(0xFF2E96B2), Color(0xFF3AA8C6)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
-            ],
-          ),
-          child: CircleAvatar(
-            radius: 24,
-            backgroundColor: Colors.transparent,
-            child: Icon(Icons.person, color: Colors.white, size: 28),
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0xFF2E96B2).withOpacity(0.3),
+                  blurRadius: 8,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: CircleAvatar(
+              radius: 24,
+              backgroundColor: Colors.transparent,
+              child: Icon(Icons.person, color: Colors.white, size: 28),
+            ),
           ),
         ),
         // Spacer
@@ -171,7 +221,7 @@ class _HomePageState extends State<HomePage> {
           .snapshots(),
       builder: (context, snapshot) {
         int activeSOSCount = 0;
-        
+
         if (snapshot.hasData && snapshot.data != null) {
           // Count notifications where sosData.status is 'active'
           activeSOSCount = snapshot.data!.docs.where((doc) {
@@ -181,7 +231,7 @@ class _HomePageState extends State<HomePage> {
             return status == 'active';
           }).length;
         }
-        
+
         return _buildBellIcon(activeSOSCount);
       },
     );
@@ -399,29 +449,29 @@ class _HomePageState extends State<HomePage> {
                                     shape: BoxShape.circle,
                                     gradient: isToday || isSelected
                                         ? LinearGradient(
-                                            colors: isToday
-                                                ? [
-                                                    Color(0xFF2E96B2),
-                                                    Color(0xFF3AA8C6),
-                                                  ]
-                                                : [
-                                                    Color(
-                                                      0xFF2E96B2,
-                                                    ).withOpacity(0.1),
-                                                    Color(
-                                                      0xFF3AA8C6,
-                                                    ).withOpacity(0.1),
-                                                  ],
-                                          )
+                                      colors: isToday
+                                          ? [
+                                        Color(0xFF2E96B2),
+                                        Color(0xFF3AA8C6),
+                                      ]
+                                          : [
+                                        Color(
+                                          0xFF2E96B2,
+                                        ).withOpacity(0.1),
+                                        Color(
+                                          0xFF3AA8C6,
+                                        ).withOpacity(0.1),
+                                      ],
+                                    )
                                         : null,
                                     color: !isToday && !isSelected
                                         ? Colors.grey[50]
                                         : null,
                                     border: isSelected && !isToday
                                         ? Border.all(
-                                            color: Color(0xFF2E96B2),
-                                            width: 2,
-                                          )
+                                      color: Color(0xFF2E96B2),
+                                      width: 2,
+                                    )
                                         : null,
                                   ),
                                   alignment: Alignment.center,
@@ -746,6 +796,397 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       ),
+    );
+  }
+
+  // ---------------- DRAWER METHODS ----------------
+  Widget _buildDrawer() {
+    return Drawer(
+      backgroundColor: Colors.white,
+      child: Column(
+        children: [
+          // User Info Section - Fixed height
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.only(
+              top: MediaQuery.of(context).padding.top + 30,
+              bottom: 30,
+              left: 30,
+              right: 30,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFF2E96B2),
+              borderRadius: const BorderRadius.only(
+                bottomLeft: Radius.circular(20),
+                bottomRight: Radius.circular(20),
+              ),
+            ),
+            child: Column(
+              children: [
+                // User Icon
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage()));
+                  },
+                  child: Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.2),
+                          blurRadius: 8,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Center(
+                      child: Icon(
+                        Icons.person,
+                        size: 40,
+                        color: const Color(0xFF2E96B2),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // User Name
+                Text(
+                  userName,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+
+                // User Type Badge
+                FutureBuilder<DocumentSnapshot>(
+                  future: FirebaseFirestore.instance
+                      .collection('users')
+                      .doc(FirebaseAuth.instance.currentUser?.uid)
+                      .get(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          "Loading...",
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.white.withOpacity(0.9),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      );
+                    }
+
+                    if (snapshot.hasError || !snapshot.hasData || !snapshot.data!.exists) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          "User",
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.white.withOpacity(0.9),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      );
+                    }
+
+                    final data = snapshot.data!.data() as Map<String, dynamic>?;
+                    String userType = "User";
+
+                    // Safe check for UserType field
+                    if (data != null && data.containsKey('UserType')) {
+                      userType = data['UserType'] ?? "User";
+                    }
+
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        userType.isNotEmpty ? userType.replaceFirst(userType[0], userType[0].toUpperCase()) : "User",
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.white.withOpacity(0.9),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          // Scrollable connections section
+          Expanded(
+            child: _isLoading
+                ? Center(child: CircularProgressIndicator(color: primaryColor))
+                : (_elderlyConnections.isEmpty && _caregiverConnections.isEmpty)
+                ? _buildEmptyDrawerState()
+                : SingleChildScrollView(
+              physics: BouncingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 20),
+                  // Elderly Connections Section
+                  if (_elderlyConnections.isNotEmpty)
+                    _buildDrawerSection(
+                      title: "Elderly Connections",
+                      icon: Icons.elderly,
+                      items: _elderlyConnections
+                          .map((elderly) => elderly['elderlyName']?.toString() ?? 'Unknown')
+                          .toList(),
+                    ),
+
+                  // Caregiver Connections Section
+                  if (_caregiverConnections.isNotEmpty)
+                    _buildDrawerSection(
+                      title: "Care Team",
+                      icon: Icons.medical_services,
+                      items: _caregiverConnections
+                          .map((caregiver) => caregiver['caregiverName']?.toString() ?? 'Unknown')
+                          .toList(),
+                    ),
+                  const SizedBox(height: 20),
+                ],
+              ),
+            ),
+          ),
+
+          // Fixed height logout button
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            child: ElevatedButton(
+              onPressed: () => _logout(context),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                elevation: 2,
+                shadowColor: Colors.red.withOpacity(0.3),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.logout, size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'Logout',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyDrawerState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.people_outline, size: 60, color: Colors.grey[400]),
+            SizedBox(height: 16),
+            Text(
+              "No connections yet",
+              style: TextStyle(
+                fontSize: 16,
+                color: Colors.grey[600],
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            SizedBox(height: 8),
+            Text(
+              "Add elderly or invite caregivers to get started",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[500],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDrawerSection({
+    required String title,
+    required IconData icon,
+    required List<String> items,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Section Header
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  color: const Color(0xFF2E96B2),
+                  size: 22,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Section Items - Limited to show only a few items
+          ...items.take(5).map((item) => Container(
+            margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              leading: Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF2E96B2),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              title: Text(
+                item,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              trailing: const Icon(
+                Icons.chevron_right,
+                color: Colors.grey,
+                size: 20,
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                // Find the elderly ID from the connections list
+                final elderlyConnection = _elderlyConnections.firstWhere(
+                      (elderly) => elderly['elderlyName'] == item,
+                  orElse: () => {},
+                );
+
+                if (elderlyConnection.isNotEmpty) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ElderlyMedicationDashboard(
+                        elderlyId: elderlyConnection['elderlyId'] ?? '',
+                        elderlyName: item,
+                      ),
+                    ),
+                  );
+                }
+              },
+            ),
+          )).toList(),
+
+          // Show "more" indicator if there are more items
+          if (items.length > 5)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                "+ ${items.length - 5} more...",
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[600],
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
+
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  void _logout(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Logout'),
+          content: const Text('Are you sure you want to logout?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                FirebaseAuth.instance.signOut();
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (context) => StartPage()),
+                );
+              },
+              child: const Text(
+                'Logout',
+                style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

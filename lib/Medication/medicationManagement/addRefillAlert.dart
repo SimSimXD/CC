@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../services/firebase_service.dart';
 import '../medicationHome.dart';
 import '../medicationModel.dart';
+import 'confirmAdd.dart';
 
 class MedRefillPage extends StatefulWidget {
   final Medication medication;
@@ -98,7 +99,7 @@ class _MedRefillPageState extends State<MedRefillPage> {
     );
   }
 
-  Future<void> _saveAndNavigate() async {
+  void _saveAndNavigate() {
     // Check if either field contains alphabets
     if (_remainingHasError || _alertHasError) {
       String errorField = "";
@@ -115,32 +116,14 @@ class _MedRefillPageState extends State<MedRefillPage> {
     }
 
     saveRefillData();
-    try {
-      await FirebaseService.saveMedicationToFirebase(widget.medication);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Medication saved successfully!"),
-          duration: Duration(seconds: 2),
-          backgroundColor: Colors.green,
-        ),
-      );
-
-      await Future.delayed(const Duration(seconds: 2));
-
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => MedicationHomePage()),
-            (route) => false,
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Failed to save medication: $e"),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
+    
+    // Navigate to Review Page
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MedReviewPage(medication: widget.medication),
+      ),
+    );
   }
 
   Widget inputLabel(String title, bool hasError) {

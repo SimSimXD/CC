@@ -21,7 +21,8 @@ class Medication {
   int? color;
   String imagePath;
   bool suspended;
-  DateTime? suspendedDate; // ADDED: Date when medication was suspended
+  DateTime? suspendedDate;
+  List<Map<String, dynamic>> suspensionHistory; // ADDED: History of suspend/recover actions
   String? medicationDatabaseId;
   List<String>? availableDosages;
   List<String>? availableForms;
@@ -49,7 +50,8 @@ class Medication {
     this.color,
     required this.imagePath,
     this.suspended = false,
-    this.suspendedDate, // ADDED: Default to null
+    this.suspendedDate,
+    this.suspensionHistory = const [], // ADDED: Default empty list
     this.medicationDatabaseId,
     this.availableDosages,
     this.availableForms,
@@ -88,7 +90,8 @@ class Medication {
       color: null,
       imagePath: '',
       suspended: false,
-      suspendedDate: null, // ADDED: Initially null
+      suspendedDate: null,
+      suspensionHistory: [], // ADDED: Empty history
       medicationDatabaseId: entry.name,
       availableDosages: entry.dosageOptions.map((opt) => opt.strength).toList(),
       availableForms: entry.dosageOptions
@@ -127,7 +130,14 @@ class Medication {
       'suspended': suspended,
       'suspendedDate': suspendedDate != null
           ? Timestamp.fromDate(suspendedDate!)
-          : null, // ADDED: Convert to Firestore timestamp
+          : null,
+      'suspensionHistory': suspensionHistory.map((item) {
+        return {
+          'action': item['action'],
+          'date': Timestamp.fromDate(item['date']),
+          'reason': item['reason'],
+        };
+      }).toList(), // ADDED: Convert history to list of maps with Timestamps
       'medicationDatabaseId': medicationDatabaseId,
       'availableDosages': availableDosages,
       'availableForms': availableForms,
@@ -199,6 +209,24 @@ class Medication {
     } catch (e) {
       print('Error parsing suspendedDate: $e');
       suspendedDate = null;
+    }
+
+    // Handle suspensionHistory conversion - ADDED
+    List<Map<String, dynamic>> suspensionHistory = [];
+    if (map['suspensionHistory'] != null && map['suspensionHistory'] is List) {
+      final historyList = map['suspensionHistory'] as List<dynamic>;
+      suspensionHistory = historyList.map((item) {
+        final Map<String, dynamic> historyItem = Map<String, dynamic>.from(item as Map);
+        if (historyItem['date'] is Timestamp) {
+          historyItem['date'] = (historyItem['date'] as Timestamp).toDate();
+        } else if (historyItem['date'] is Map && historyItem['date']['_seconds'] != null) {
+           final tsMap = historyItem['date'] as Map<String, dynamic>;
+           historyItem['date'] = DateTime.fromMillisecondsSinceEpoch(
+             tsMap['_seconds'] * 1000 + (tsMap['_nanoseconds'] ?? 0) ~/ 1000000,
+           );
+        }
+        return historyItem;
+      }).toList();
     }
 
     // Safely parse duration - ensure value is int (matching your declaration)
@@ -285,7 +313,8 @@ class Medication {
       color: parseColor(map['color']),
       imagePath: map['imagePath']?.toString() ?? '',
       suspended: safeToBool(map['suspended'], false),
-      suspendedDate: suspendedDate, // ADDED: Include in constructor
+      suspendedDate: suspendedDate,
+      suspensionHistory: suspensionHistory, // ADDED: Include in constructor
       medicationDatabaseId: map['medicationDatabaseId']?.toString(),
       availableDosages: availableDosages,
       availableForms: availableForms,
@@ -318,7 +347,8 @@ class Medication {
     int? color,
     String? imagePath,
     bool? suspended,
-    DateTime? suspendedDate, // ADDED: suspendedDate parameter
+    DateTime? suspendedDate,
+    List<Map<String, dynamic>>? suspensionHistory, // ADDED: suspensionHistory parameter
     String? medicationDatabaseId,
     List<String>? availableDosages,
     List<String>? availableForms,
@@ -346,7 +376,8 @@ class Medication {
       color: color ?? this.color,
       imagePath: imagePath ?? this.imagePath,
       suspended: suspended ?? this.suspended,
-      suspendedDate: suspendedDate ?? this.suspendedDate, // ADDED: Include suspendedDate
+      suspendedDate: suspendedDate ?? this.suspendedDate,
+      suspensionHistory: suspensionHistory ?? this.suspensionHistory, // ADDED: Include suspensionHistory
       medicationDatabaseId: medicationDatabaseId ?? this.medicationDatabaseId,
       availableDosages: availableDosages ?? this.availableDosages,
       availableForms: availableForms ?? this.availableForms,
@@ -356,11 +387,29 @@ class Medication {
     );
   }
 
-  // Helper method to toggle suspended status with date
-  Medication toggleSuspended({DateTime? date}) {
+  // Helper method to toggle suspended status with date and history
+  Medication toggleSuspended({DateTime? date, String? reason}) {
+    final actionDate = date ?? DateTime.now();
+    final newStatus = !suspended;
+    
+    // Create new history item
+    final newHistoryItem = {
+      'action': newStatus ? 'suspend' : 'recover',
+      'date': actionDate,
+      'reason': reason ?? (newStatus ? 'User suspended' : 'User recovered'),
+    };
+    
+    // Create new list
+    final newHistory = List<Map<String, dynamic>>.from(suspensionHistory)
+      ..add(newHistoryItem);
+      
+    // Sort by date descending (newest first)
+    newHistory.sort((a, b) => (b['date'] as DateTime).compareTo(a['date'] as DateTime));
+
     return copyWith(
-      suspended: !suspended,
-      suspendedDate: !suspended ? (date ?? DateTime.now()) : null,
+      suspended: newStatus,
+      suspendedDate: newStatus ? actionDate : null,
+      suspensionHistory: newHistory,
     );
   }
 

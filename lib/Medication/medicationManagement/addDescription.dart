@@ -356,7 +356,21 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                                         ),
                                       );
                                     },
-                                    child: const Text("Skip"),
+                                    style: OutlinedButton.styleFrom(
+                                      side: const BorderSide(color: Color(0xFF2E96B2), width: 2),
+                                      padding: const EdgeInsets.symmetric(vertical: 14),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      "Skip",
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        color: Color(0xFF2E96B2),
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 20),
@@ -373,7 +387,23 @@ class _MedDescriptionPageState extends State<MedDescriptionPage> {
                                         ),
                                       );
                                     } : _showValidationDialog,
-                                    child: const Text("Next"),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: _hasEnteredContent 
+                                          ? const Color(0xFF2E96B2) 
+                                          : Colors.grey.shade400,
+                                      padding: const EdgeInsets.symmetric(vertical: 14),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      "Next",
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        color: _hasEnteredContent ? Colors.white : Colors.grey.shade700,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
