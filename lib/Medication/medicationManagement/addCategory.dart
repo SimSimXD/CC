@@ -132,6 +132,17 @@ class _MedCategoryPageState extends State<MedCategoryPage> {
         }
       }
     }
+
+    // Reorder categories: selected ones first
+    if (selectedCategories.isNotEmpty) {
+      for (final category in selectedCategories.reversed) {
+        if (categories.contains(category)) {
+          categories.remove(category);
+          categories.insert(0, category);
+        }
+      }
+      filteredCategories = List.from(categories);
+    }
   }
 
   void _addNewCategory(String newCategory) {

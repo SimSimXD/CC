@@ -24,6 +24,8 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
   bool _isEditing = false;
   final ImagePicker _picker = ImagePicker();
   String? _tempImagePath; // For storing temporary image path before upload
+  String? _previousImagePath; // For storing previously removed image path
+  bool _showAllHistory = false; // Add state for expanding history
 
   // Add these lists for dropdowns
   final List<String> frequencyOptions = [
@@ -231,9 +233,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
   @override
   void initState() {
     super.initState();
-    _medication = widget.medication;
-    if (_medication.categories == null) {
-      _medication.categories = [];
+    _medication = widget.medication.copyWith();
+    if (_medication.categories == null || _medication.categories.isEmpty) {
+      _medication.categories = []; // Ensure it's not null and new list
     }
     print("Medication image path on init: ${_medication.imagePath}");
   }
@@ -281,6 +283,18 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
       medMap['imagePath'] = _medication.imagePath; // Store image path
       medMap['description'] = _medication.description;
 
+      medMap['imagePath'] = _medication.imagePath; // Store image path
+      medMap['description'] = _medication.description;
+
+      // Ensure suspension history is saved
+      medMap['suspensionHistory'] = _medication.suspensionHistory.map((item) {
+        return {
+          'action': item['action'],
+          'date': Timestamp.fromDate(item['date']),
+          'reason': item['reason'],
+        };
+      }).toList();
+
       print("Updating medication in Firebase with image path: ${_medication.imagePath}");
       await medsCollection.doc(_medication.id).update(medMap);
       widget.onMedicationUpdated();
@@ -322,7 +336,10 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
     setState(() {
       _medication.stock = newStock;
     });
-    await _updateMedicationInFirebase();
+    // For quick refills outside of edit mode, we should save immediately
+    if (!_isEditing) {
+      await _updateMedicationInFirebase();
+    }
   }
 
   void _toggleEditMode() {
@@ -356,7 +373,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
 
   void _cancelEdit() {
     setState(() {
-      _medication = widget.medication;
+      _medication = widget.medication.copyWith();
       _isEditing = false;
       _tempImagePath = null; // Clear any temporary images
     });
@@ -667,15 +684,15 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
         _tempImagePath = localImagePath;
       });
 
-      // Save to Firebase
-      print("Saving to Firebase...");
-      await _updateMedicationInFirebase();
+      // Save to Firebase DEFERRED
+      // print("Saving to Firebase...");
+      // await _updateMedicationInFirebase();
 
       // Force a refresh
       setState(() {});
 
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      _showSuccessSnackbar("Image uploaded successfully!");
+      // _showSuccessSnackbar("Image uploaded successfully!"); // Defer message
       print("Image upload completed successfully!");
 
     } catch (e) {
@@ -691,21 +708,49 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
   }
 
   // NEW: Method to remove image (mark for removal, not delete)
+  // NEW: Method to remove image (mark for removal, not delete)
   Future<void> _markImageForRemoval() async {
     try {
+      final currentPath = _medication.imagePath;
       setState(() {
+        // Store previous path if it exists
+        if (currentPath.isNotEmpty) {
+          _previousImagePath = currentPath;
+        }
+        
         _medication = _medication.copyWith(
           imagePath: '', // Clear the image path but don't delete from storage
         );
         _tempImagePath = null;
       });
 
-      await _updateMedicationInFirebase();
+      // await _updateMedicationInFirebase(); // DEFERRED
 
-      _showSuccessSnackbar("Image removed from medication");
+      // _showSuccessSnackbar("Image removed from medication"); // DEFERRED
     } catch (e) {
       print("Error removing image: $e");
       _showErrorSnackbar("Failed to remove image: ${e.toString()}");
+    }
+  }
+
+  // NEW: Method to restore previous image
+  Future<void> _restorePreviousImage() async {
+    if (_previousImagePath == null || _previousImagePath!.isEmpty) return;
+
+    try {
+      setState(() {
+        _medication = _medication.copyWith(
+          imagePath: _previousImagePath!,
+        );
+        // We can keep or clear previous path. Keeping it allows toggling back and forth if needed.
+        // For now, let's keep it until a new image is selected/uploaded.
+      });
+
+      // await _updateMedicationInFirebase(); // DEFERRED
+      // _showSuccessSnackbar("Previous image restored"); // DEFERRED
+    } catch (e) {
+      print("Error restoring image: $e");
+      _showErrorSnackbar("Failed to restore image: ${e.toString()}");
     }
   }
 
@@ -755,6 +800,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF2E96B2),
+              foregroundColor: Colors.white,
             ),
             child: const Text("Upload"),
           ),
@@ -846,6 +892,16 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 onTap: () {
                   Navigator.pop(context);
                   _markImageForRemoval();
+                },
+              ),
+            if (_medication.imagePath.isEmpty && _previousImagePath != null && _previousImagePath!.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.restore, color: Color(0xFF2E96B2)),
+                title: const Text("Use Previous Image"),
+                subtitle: const Text("Restore the last removed image"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _restorePreviousImage();
                 },
               ),
           ],
@@ -1060,7 +1116,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                               value: _medication.stock.toString(),
                               icon: Icons.inventory_2_outlined,
                               accentColor: isSuspended ? Colors.grey[600]! : const Color(0xFF8B5CF6),
-                              onTap: _isEditing && !isSuspended
+                              onTap: !isSuspended
                                   ? () => _showUpdateStockDialog(context)
                                   : null,
                             ),
@@ -1090,7 +1146,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                               value: _medication.refillThreshold.toString(),
                               icon: Icons.refresh_rounded,
                               accentColor: isSuspended ? Colors.grey[600]! : const Color(0xFFEC4899),
-                              onTap: _isEditing && !isSuspended
+                              onTap: !isSuspended
                                   ? () => _showRefillEditDialog(context)
                                   : null,
                             ),
@@ -1253,6 +1309,87 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                       ),
                       const SizedBox(height: 40),
 
+                      // Status History section (Suspension History)
+                      if (_medication.suspensionHistory.isNotEmpty) ...[
+                        Row(
+                          children: [
+                            Container(
+                              width: 4,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: isSuspended ? Colors.grey[600]! : const Color(0xFF2E96B2),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              "Status History",
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: isSuspended ? Colors.grey[600]! : const Color(0xFF1A1A1A),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        Builder(
+                          builder: (context) {
+                            final history = _medication.suspensionHistory;
+                            final displayCount = _showAllHistory ? history.length : 3;
+                            final displayHistory = history.take(displayCount).toList();
+                            
+                            return Column(
+                              children: [
+                                Column(
+                                  children: displayHistory
+                                      .asMap()
+                                      .entries
+                                      .map(
+                                        (entry) => _buildSuspensionTimelineItem(
+                                      entry.value,
+                                      entry.key == displayHistory.length - 1 && !_showAllHistory && history.length > 3,
+                                      isSuspended,
+                                    ),
+                                  )
+                                      .toList(),
+                                ),
+                                if (history.length > 3)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8.0),
+                                    child: TextButton.icon(
+                                      onPressed: () {
+                                        setState(() {
+                                          _showAllHistory = !_showAllHistory;
+                                        });
+                                      },
+                                      icon: Icon(
+                                        _showAllHistory ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                                        size: 20,
+                                        color: const Color(0xFF2E96B2),
+                                      ),
+                                      label: Text(
+                                        _showAllHistory 
+                                            ? "Show Less" 
+                                            : "View all ${history.length} updates",
+                                        style: const TextStyle(
+                                          color: Color(0xFF2E96B2),
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          }
+                        ),
+                        const SizedBox(height: 40),
+                      ],
+
+
+
+
+
                       // Suspend/Recover button
                       Center(
                         child: ElevatedButton(
@@ -1292,23 +1429,51 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                       onTap: _isEditing && !isSuspended
                           ? () => _showImageIconEditDialog(context)
                           : null,
-                      child: Container(
-                        width: 230,
-                        height: 230,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: isSuspended ? Colors.grey[200]! : Colors.white,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(isSuspended ? 0.05 : 0.15),
-                              blurRadius: 10,
-                              offset: const Offset(0, 2),
+                      child: Stack(
+                        children: [
+                          Container(
+                            width: 230,
+                            height: 230,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isSuspended ? Colors.grey[200]! : Colors.white,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(isSuspended ? 0.05 : 0.15),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        child: Center(
-                          child: _buildMedicationImage(isSuspended),
-                        ),
+                            child: Center(
+                              child: _buildMedicationImage(isSuspended),
+                            ),
+                          ),
+                          if (_isEditing && !isSuspended)
+                            Positioned(
+                              bottom: 15,
+                              right: 15,
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.2),
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.edit,
+                                  color: Color(0xFF2E96B2),
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -1467,8 +1632,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 onPressed: () async {
                   onChanged(selectedCategories);
                   try {
-                    await _updateMedicationInFirebase();
+                    // await _updateMedicationInFirebase(); // DEFERRED
                     Navigator.pop(context);
+                    /*
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text("Categories updated successfully"),
@@ -1476,6 +1642,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                         duration: const Duration(seconds: 2),
                       ),
                     );
+                    */
                   } catch (e) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -1489,6 +1656,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2E96B2),
+                  foregroundColor: Colors.white,
                 ),
                 child: const Text("Save Categories"),
               ),
@@ -1535,8 +1703,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                   _medication.name = nameController.text.trim();
                 });
                 try {
-                  await _updateMedicationInFirebase();
+                  // await _updateMedicationInFirebase(); // DEFERRED
                   Navigator.pop(context);
+                  /*
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text("Name updated to ${nameController.text}"),
@@ -1544,6 +1713,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                       duration: const Duration(seconds: 2),
                     ),
                   );
+                  */
                 } catch (e) {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1558,6 +1728,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF2E96B2),
+              foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -1601,6 +1772,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                   unitLower.contains('pill') ||
                   unitLower.contains('patch') ||
                   unitLower.contains('suppository') ||
+                  unitLower.contains('sachet') ||
                   unitLower.contains('piece');
 
               if (isCountable) {
@@ -1609,7 +1781,36 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 dosageQuantityError = "Must be a positive number";
               }
             } else {
-              dosageQuantityError = null;
+              // Logical validation based on unit
+              double maxLimit = 10.0;
+              final val = double.tryParse(dosageQuantityController.text) ?? 0;
+              final unit = currentUnit.toLowerCase();
+
+              if (unit.contains('tablet') || unit.contains('capsule') ||
+                  unit.contains('pill') || unit.contains('patch') ||
+                  unit.contains('suppository') || unit.contains('sachet')) {
+                maxLimit = 5.0;
+              } else if (unit == 'mg' || unit == 'units' || unit == 'iu') {
+                maxLimit = 2000.0;
+              } else if (unit == 'ml') {
+                maxLimit = 100.0;
+              } else if (unit == 'g') {
+                maxLimit = 50.0;
+              } else if (unit.contains('drop')) {
+                maxLimit = 30.0;
+              } else if (unit.contains('puff') || unit.contains('spray') || unit.contains('inhalation')) {
+                maxLimit = 10.0;
+              } else if (unit == 'tsp') {
+                maxLimit = 10.0;
+              } else if (unit == 'tbsp') {
+                maxLimit = 5.0;
+              }
+
+              if (val > maxLimit) {
+                dosageQuantityError = "Max quantity is ${maxLimit.toStringAsFixed(0)} $currentUnit";
+              } else {
+                dosageQuantityError = null;
+              }
             }
           }
 
@@ -1737,8 +1938,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                   });
 
                   try {
-                    await _updateMedicationInFirebase();
+                    // await _updateMedicationInFirebase(); // DEFERRED
                     Navigator.pop(context);
+                    /*
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text("Dosage updated to ${dosageQuantityController.text} $currentUnit"),
@@ -1746,6 +1948,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                         duration: const Duration(seconds: 2),
                       ),
                     );
+                    */
                   } catch (e) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -1760,6 +1963,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                     : null,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2E96B2),
+                  foregroundColor: Colors.white,
                   disabledBackgroundColor: Colors.grey[300],
                 ),
                 child: const Text("Save"),
@@ -1837,8 +2041,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                     _medication.frequency = currentFrequency;
                   });
                   try {
-                    await _updateMedicationInFirebase();
+                    // await _updateMedicationInFirebase(); // DEFERRED
                     Navigator.pop(context);
+                    /*
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text("Frequency updated to $currentFrequency"),
@@ -1846,6 +2051,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                         duration: const Duration(seconds: 2),
                       ),
                     );
+                    */
                   } catch (e) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -1857,7 +2063,10 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                     );
                   }
                 },
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2E96B2)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2E96B2),
+                  foregroundColor: Colors.white,
+                ),
                 child: const Text("Save"),
               ),
             ],
@@ -1936,8 +2145,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                     _medication.mealTiming = currentMealTiming;
                   });
                   try {
-                    await _updateMedicationInFirebase();
+                    // await _updateMedicationInFirebase(); // DEFERRED
                     Navigator.pop(context);
+                    /*
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text("Meal timing updated to $currentMealTiming"),
@@ -1945,6 +2155,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                         duration: const Duration(seconds: 2),
                       ),
                     );
+                    */
                   } catch (e) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -1958,6 +2169,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2E96B2),
+                  foregroundColor: Colors.white,
                 ),
                 child: const Text("Save"),
               ),
@@ -2075,29 +2287,20 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                     _medication.refillThreshold = int.parse(refillController.text);
                   });
                   try {
-                    await _updateMedicationInFirebase();
                     Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text("Refill threshold updated to ${refillController.text}"),
-                        backgroundColor: Colors.green,
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
+                    if (!_isEditing) {
+                      await _updateMedicationInFirebase();
+                    }
+                    _showSuccessSnackbar("Refill threshold updated to ${refillController.text}");
                   } catch (e) {
                     Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text("Error updating refill threshold: $e"),
-                        backgroundColor: Colors.red,
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
+                    _showErrorSnackbar("Error updating refill threshold: $e");
                   }
                 }
                     : null,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2E96B2),
+                  foregroundColor: Colors.white,
                   disabledBackgroundColor: Colors.grey[300],
                 ),
                 child: const Text("Save"),
@@ -2370,8 +2573,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                   });
 
                   try {
-                    await _updateMedicationInFirebase();
+                    // await _updateMedicationInFirebase(); // DEFERRED
                     Navigator.pop(context);
+                    /*
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text("Duration updated successfully"),
@@ -2379,6 +2583,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                         duration: const Duration(seconds: 2),
                       ),
                     );
+                    */
                   } catch (e) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -2392,6 +2597,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2E96B2),
+                  foregroundColor: Colors.white,
                 ),
                 child: const Text("Save"),
               ),
@@ -2505,8 +2711,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                     : descriptionController.text;
               });
               try {
-                await _updateMedicationInFirebase();
+                // await _updateMedicationInFirebase(); // DEFERRED
                 Navigator.pop(context);
+                /*
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text("Description updated successfully"),
@@ -2514,6 +2721,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                     duration: const Duration(seconds: 2),
                   ),
                 );
+                */
               } catch (e) {
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -2527,6 +2735,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF2E96B2),
+              foregroundColor: Colors.white,
             ),
             child: const Text("Save"),
           ),
@@ -2552,12 +2761,12 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF59E0B).withOpacity(0.1),
+                    color: const Color(0xFF2E96B2).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
                     Icons.inventory_2_outlined,
-                    color: Color(0xFFF59E0B),
+                    color: Color(0xFF2E96B2),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -2670,6 +2879,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2E96B2),
+                  foregroundColor: Colors.white,
                   disabledBackgroundColor: Colors.grey[300],
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -2680,27 +2890,7 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                   final newStock = int.parse(stockController.text);
                   await _updateStock(newStock);
                   Navigator.pop(context);
-
-                  // Show refill warning if needed
-                  if (newStock <= _medication.refillThreshold) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          "Stock updated to $newStock - Refill alert is ACTIVE!",
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        backgroundColor: Colors.orange,
-                        duration: const Duration(seconds: 3),
-                      ),
-                    );
-                  } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text("Stock updated to $newStock"),
-                        backgroundColor: Colors.green,
-                      ),
-                    );
-                  }
+                  _showSuccessSnackbar("Stock updated to $newStock");
                 }
                     : null,
                 child: const Text("Update"),
@@ -2727,8 +2917,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                 shrinkWrap: true,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 4,
-                  crossAxisSpacing: 23,
-                  mainAxisSpacing: 23,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                  childAspectRatio: 0.75,
                 ),
                 itemCount: availableIcons.length,
                 itemBuilder: (context, index) {
@@ -2747,9 +2938,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                         _tempImagePath = null;
                       });
                       Navigator.pop(context);
-                      await _updateMedicationInFirebase();
+                      // await _updateMedicationInFirebase(); // DEFERRED
 
-                      _showSuccessSnackbar("Icon updated to ${iconData['label']}");
+                      // _showSuccessSnackbar("Icon updated to ${iconData['label']}");
                     },
                     child: Column(
                       children: [
@@ -2826,9 +3017,9 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
                         _medication = _medication.copyWith(color: color.value);
                       });
                       Navigator.pop(context);
-                      await _updateMedicationInFirebase();
+                      // await _updateMedicationInFirebase(); // DEFERRED
 
-                      _showSuccessSnackbar("Color updated");
+                      // _showSuccessSnackbar("Color updated");
                     },
                     child: Column(
                       children: [
@@ -3405,6 +3596,141 @@ class _MedicationDetailPageState extends State<MedicationDetailPage> {
       ),
     );
 
+  }
+
+  Widget _buildSuspensionTimelineItem(Map<String, dynamic> item, bool isLast, bool isSuspended) {
+    final DateTime date = item['date'] as DateTime;
+    final String action = item['action'] as String;
+    final String reason = item['reason'] as String;
+    final bool isSuspendAction = action == 'suspend';
+
+    final String period = date.hour >= 12 ? 'PM' : 'AM';
+    final int hour = date.hour > 12 ? date.hour - 12 : (date.hour == 0 ? 12 : date.hour);
+    final String formattedTime = "$hour:${date.minute.toString().padLeft(2, '0')} $period";
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Column(
+            children: [
+              Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  gradient: isSuspended
+                      ? LinearGradient(colors: [Colors.grey[400]!, Colors.grey[400]!])
+                      : LinearGradient(
+                    colors: isSuspendAction
+                        ? [Colors.orange, Colors.deepOrange]
+                        : [Colors.green, Colors.teal],
+                  ),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: (isSuspended
+                          ? Colors.grey[400]!
+                          : (isSuspendAction ? Colors.orange : Colors.green))
+                          .withOpacity(0.3),
+                      blurRadius: 8,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+              ),
+              if (!isLast)
+                Container(
+                  width: 2,
+                  height: 55,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        (isSuspended
+                            ? Colors.grey[400]!
+                            : (isSuspendAction ? Colors.orange : Colors.green))
+                            .withOpacity(0.3),
+                        Colors.grey.withOpacity(0.1),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: isSuspended ? Colors.grey[50]! : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: Colors.grey.withOpacity(0.1),
+                  width: 1,
+                ),
+                boxShadow: isSuspended
+                    ? []
+                    : [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.03),
+                    blurRadius: 10,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: (isSuspended
+                          ? Colors.grey[400]!
+                          : (isSuspendAction ? Colors.orange : Colors.green))
+                          .withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      isSuspendAction ? Icons.pause_circle_outline : Icons.play_circle_outline,
+                      size: 18,
+                      color: isSuspended
+                          ? Colors.grey[600]!
+                          : (isSuspendAction ? Colors.orange : Colors.green),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isSuspendAction ? "Suspended" : "Recovered",
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: isSuspended ? Colors.grey[600]! : const Color(0xFF1A1A1A),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          "${date.day}/${date.month}/${date.year} at $formattedTime",
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isSuspended ? Colors.grey[500]! : Colors.grey[600],
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildEmptyState(bool isSuspended) {

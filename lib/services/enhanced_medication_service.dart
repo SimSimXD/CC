@@ -1013,8 +1013,34 @@ class EnhancedMedicationService {
     final result = <String, String>{};
     final lowerName = fullName.toLowerCase();
 
-    // Extract name (remove dosage and form info)
-    String name = fullName.split(' ')[0];
+    // Extract name (skip numeric prefixes like "12 Hour" or "24")
+    final words = lowerName.split(' ');
+    String name = words[0];
+    
+    for (var word in words) {
+      // Remove special chars to check content
+      String cleanWord = word.replaceAll(RegExp(r'[^\w]'), '');
+      
+      // Skip if empty, starts with digit, or shorter than 2 chars (unless it's a known short med?)
+      // We want the first REAL word (e.g. "Acetaminophen" from "12 Hour Acetaminophen")
+      if (cleanWord.isNotEmpty && 
+          !RegExp(r'^\d').hasMatch(cleanWord) && 
+          cleanWord.length > 1) {
+        name = word; // Keep original casing/chars for now, clean later if needed
+        break;
+      }
+    }
+
+    // Clean up name: remove non-word chars and digits
+    // This ensures we don't get "Tab1" or "Name123"
+    name = name.replaceAll(RegExp(r'[^\w\s]'), ''); // Keep spaces if we took multiple words? No, we took one word.
+    name = name.replaceAll(RegExp(r'\d'), ''); // Remove digits
+    
+    // Capitalize first letter
+    if (name.isNotEmpty) {
+      name = name[0].toUpperCase() + name.substring(1).toLowerCase();
+    }
+    
     result['name'] = name;
 
     // Extract strength
@@ -1023,7 +1049,7 @@ class EnhancedMedicationService {
       RegExp(r'(\d+(\.\d+)?\s*(mg|g|mcg|IU|%|mL|ML|mg\/ml|mg\/g|mg\/mL|mcg\/mL)\b)', caseSensitive: false),
       RegExp(r'(\d+(\.\d+)?%)', caseSensitive: false),
     ];
-
+    
     for (var pattern in strengthPatterns) {
       final match = pattern.firstMatch(lowerName);
       if (match != null) {
@@ -1031,7 +1057,7 @@ class EnhancedMedicationService {
         break;
       }
     }
-
+    
     if (strength != null) {
       result['strength'] = strength;
     }
@@ -1109,7 +1135,10 @@ class EnhancedMedicationService {
     }
 
     result['category'] = category;
-    result['genericName'] = fullName;
+    
+    // Use the cleaned name as the generic name, NOT the full string provided by the API
+    // This stops "acetaminophen 250 MG..." from being set as the generic name
+    result['genericName'] = name;
 
     return result;
   }

@@ -17,7 +17,7 @@ class MedicationReportPage extends StatefulWidget {
 
 class _MedicationReportPageState extends State<MedicationReportPage> {
   late List<Medication> filteredMedications;
-  bool _showCriticalOnly = false;
+  String _stockStatusFilter = 'All'; // Changed from boolean to support multiple states
   String _selectedCategory = 'All';
 
   @override
@@ -29,12 +29,21 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
   void _applyFilters() {
     setState(() {
       filteredMedications = widget.medications.where((med) {
-        final stockCondition = _showCriticalOnly
-            ? med.stock <= (med.refillThreshold * 0.5)
-            : true;
+        // Status Filter
+        bool statusCondition = true;
+        if (_stockStatusFilter == 'Critical') {
+            statusCondition = med.stock <= (med.refillThreshold * 0.5);
+        } else if (_stockStatusFilter == 'Low') {
+            statusCondition = med.stock <= med.refillThreshold && med.stock > (med.refillThreshold * 0.5);
+        } else if (_stockStatusFilter == 'Good') {
+            statusCondition = med.stock > med.refillThreshold;
+        }
+
+        // Category Filter
         final categoryCondition = _selectedCategory == 'All' ||
-            (med.categories?.contains(_selectedCategory) ?? false); // Updated this line
-        return stockCondition && categoryCondition;
+            (med.categories?.contains(_selectedCategory) ?? false);      
+            
+        return statusCondition && categoryCondition;
       }).toList();
     });
   }
@@ -53,11 +62,11 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
 
   @override
   Widget build(BuildContext context) {
-    final totalMeds = filteredMedications.length;
-    final lowStockCount = filteredMedications
+    final totalMeds = widget.medications.length; // Use total from all medications for stats context
+    final lowStockCount = widget.medications
         .where((m) => m.stock <= m.refillThreshold && m.stock > (m.refillThreshold * 0.5))
         .length;
-    final criticalStockCount = filteredMedications
+    final criticalStockCount = widget.medications
         .where((m) => m.stock <= (m.refillThreshold * 0.5))
         .length;
     final goodStockCount = totalMeds - lowStockCount - criticalStockCount;
@@ -82,11 +91,15 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
           icon: Icon(Icons.arrow_back_ios_new, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
+        title: Text(
+          "Inventory Report",  // Add this line
+          style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold),  // Style it to be visible
+        ),
         backgroundColor: Color(0xFF2E96B2),
         elevation: 0,
         actions: [
           IconButton(
-            icon: Icon(Icons.filter_alt,color: Colors.white),
+            icon: Icon(Icons.filter_alt, color: Colors.white),
             onPressed: _showFilterDialog,
             tooltip: 'Filter Medications',
           ),
@@ -117,8 +130,9 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Filter indicator
-                      if (_showCriticalOnly || _selectedCategory != 'All')
+                      if (_stockStatusFilter != 'All' || _selectedCategory != 'All')
                         _buildFilterIndicator(),
+                      
                       // Analytics Section
                       _buildAnalyticsSection(
                         totalMeds,
@@ -127,6 +141,14 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
                         goodStockCount,
                         categoryCounts,
                       ),
+                      
+                      SizedBox(height: 12),
+                      Divider(thickness: 1, color: Colors.grey[200]),
+                      SizedBox(height: 12),
+
+                      // Detailed List Section
+                      _buildMedicationListSection(),
+                      SizedBox(height: 40),
                     ],
                   ),
                 ),
@@ -352,14 +374,14 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
 
   String _getFilterDescription() {
     List<String> filters = [];
-    if (_showCriticalOnly) filters.add('Critical Stock Only');
+    if (_stockStatusFilter != 'All') filters.add('Status: $_stockStatusFilter');
     if (_selectedCategory != 'All') filters.add('Category: $_selectedCategory');
     return filters.join(' • ');
   }
 
   void _clearFilters() {
     setState(() {
-      _showCriticalOnly = false;
+      _stockStatusFilter = 'All';
       _selectedCategory = 'All';
       filteredMedications = widget.medications;
     });
@@ -373,12 +395,19 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SwitchListTile(
-              title: Text("Show Critical Stock Only"),
-              value: _showCriticalOnly,
-              onChanged: (value) {
+            Text("Filter by Status:", style: TextStyle(fontWeight: FontWeight.bold)),
+            DropdownButton<String>(
+              isExpanded: true,
+              value: _stockStatusFilter,
+              items: ['All', 'Good', 'Low', 'Critical'].map((String value) {
+                return DropdownMenuItem<String>(
+                  value: value,
+                  child: Text(value),
+                );
+              }).toList(),
+              onChanged: (newValue) {
                 setState(() {
-                  _showCriticalOnly = value;
+                  _stockStatusFilter = newValue!;
                 });
               },
             ),
@@ -437,6 +466,17 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
                 totalMeds.toString(),
                 Icons.medication,
                 Color(0xFF2E96B2),
+                'All',
+              ),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: _buildStatCard(
+                "Good Stock",
+                (totalMeds - lowStockCount - criticalStockCount).toString(),
+                Icons.check_circle,
+                Color(0xFF10B981),
+                'Good',
               ),
             ),
             SizedBox(width: 12),
@@ -446,15 +486,17 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
                 lowStockCount.toString(),
                 Icons.warning_amber,
                 Color(0xFFF59E0B),
+                'Low',
               ),
             ),
             SizedBox(width: 12),
             Expanded(
               child: _buildStatCard(
-                "Critical Stock",
+                "Critical",
                 criticalStockCount.toString(),
                 Icons.error,
                 Color(0xFFEF4444),
+                'Critical',
               ),
             ),
           ],
@@ -463,52 +505,205 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
     );
   }
 
-  Widget _buildStatCard(String label, String value, IconData icon, Color color) {
+  Widget _buildStatCard(String label, String value, IconData icon, Color color, String filterType) {
+    final isSelected = _stockStatusFilter == filterType;
+    
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _stockStatusFilter = isSelected ? 'All' : filterType;
+          _applyFilters();
+        });
+      },
+      child: AnimatedContainer(
+        duration: Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(12), // Reduced padding slightly to fit 4 items
+        decoration: BoxDecoration(
+          color: isSelected ? color.withOpacity(0.1) : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: isSelected ? Border.all(color: color, width: 2) : Border.all(color: Colors.transparent, width: 2),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.08),
+              blurRadius: 8,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.15),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: color, size: 18),
+                ),
+              ],
+            ),
+            SizedBox(height: 10),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+            SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.grey[600],
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------- NEW MEDICATION LIST SECTION ----------------
+  Widget _buildMedicationListSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+         _buildSectionTitle("Details List", Icons.list_alt),
+         SizedBox(height: 16),
+         if (filteredMedications.isEmpty)
+           Center(
+             child: Padding(
+               padding: const EdgeInsets.all(20.0),
+               child: Column(
+                 children: [
+                   Icon(Icons.search_off, size: 48, color: Colors.grey[300]),
+                   SizedBox(height: 8),
+                   Text(
+                     "No medications found matching filters",
+                     style: TextStyle(color: Colors.grey[500]),
+                   ),
+                 ],
+               ),
+             ),
+           )
+         else
+           ...filteredMedications.map((med) => _buildMedicationCard(med)).toList(),
+      ],
+    );
+  }
+
+  Widget _buildMedicationCard(Medication med) {
+    bool isCritical = med.stock <= (med.refillThreshold * 0.5);
+    bool isLow = med.stock <= med.refillThreshold && !isCritical;
+    Color statusColor = isCritical ? Color(0xFFEF4444) : isLow ? Color(0xFFF59E0B) : Color(0xFF10B981);
+    String statusText = isCritical ? "Critical" : isLow ? "Low" : "Good";
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      margin: EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 8,
-            offset: Offset(0, 3),
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: Offset(0, 2),
           ),
         ],
+        border: Border(left: BorderSide(color: statusColor, width: 4)),
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Icon
               Container(
-                padding: EdgeInsets.all(8),
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
-                  shape: BoxShape.circle,
+                  color: Color(0xFF2E96B2).withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, color: color, size: 20),
+                child: Center(
+                  child: Icon(Icons.medication_liquid, color: Color(0xFF2E96B2), size: 24),
+                ),
+              ),
+              SizedBox(width: 12),
+              
+              // Name and Dosage
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      med.name,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey[800],
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      "${med.dosageQuantity} ${med.dosageUnit} • ${med.frequency ?? 'Daily'}",
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey[500],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              
+              // Stock Badge
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusColor.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                       isCritical ? Icons.error : isLow ? Icons.warning : Icons.check_circle,
+                       size: 14,
+                       color: statusColor,
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      "$statusText (${med.stock})",
+                      style: TextStyle(
+                        color: statusColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
           SizedBox(height: 12),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.grey[600],
-              fontWeight: FontWeight.w500,
+          // Progress Bar
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: (med.stock / (med.refillThreshold * 3)).clamp(0.0, 1.0), // Approximate max stock
+              backgroundColor: Colors.grey[100],
+              valueColor: AlwaysStoppedAnimation<Color>(statusColor),
+              minHeight: 6,
             ),
           ),
         ],
@@ -841,6 +1036,8 @@ class _MedicationReportPageState extends State<MedicationReportPage> {
       );
     }
   }
+
+
 
   pw.Widget _buildPdfStatCard(String label, String value, PdfColor color) {
     PdfColor backgroundColor;

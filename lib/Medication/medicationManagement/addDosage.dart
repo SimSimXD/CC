@@ -520,8 +520,19 @@ class _MedDosagePageState extends State<MedDosagePage> {
     return '${date.day}/${date.month}/${date.year}';
   }
 
-  // Check if we should use integer input based on form type
+  // Check if we should use integer input based on form type and selected unit
   bool _shouldUseIntegerInput() {
+    final unit = selectedUnit.toLowerCase();
+    if (unit.contains('application') ||
+        unit.contains('tablet') ||
+        unit.contains('capsule') ||
+        unit.contains('pill') ||
+        unit.contains('patch') ||
+        unit.contains('suppository') ||
+        unit.contains('piece')) {
+      return true;
+    }
+
     final form = widget.medication.dosageForm.toLowerCase();
     return form.contains('tablet') ||
         form.contains('pill') ||
@@ -890,6 +901,41 @@ class _MedDosagePageState extends State<MedDosagePage> {
                                       );
                                       return;
                                     }
+
+                                    // Logical validation based on unit
+                                    double maxLimit = 10.0;
+                                    String unit = selectedUnit.toLowerCase();
+                                    
+                                    if (unit.contains('tablet') || unit.contains('capsule') || 
+                                        unit.contains('pill') || unit.contains('patch') || 
+                                        unit.contains('suppository') || unit.contains('sachet') ||
+                                        unit.contains('application')) {
+                                      maxLimit = 5.0;
+                                    } else if (unit == 'mg' || unit == 'units' || unit == 'iu') {
+                                      maxLimit = 2000.0; // mg can be high (e.g. 1000mg)
+                                    } else if (unit == 'ml') {
+                                      maxLimit = 100.0; // Liquid volume
+                                    } else if (unit == 'g') {
+                                      maxLimit = 50.0; // Grams (powders/creams)
+                                    } else if (unit.contains('drop')) {
+                                      maxLimit = 30.0;
+                                    } else if (unit.contains('puff') || unit.contains('spray') || unit.contains('inhalation')) {
+                                      maxLimit = 10.0;
+                                    } else if (unit == 'tsp') {
+                                      maxLimit = 10.0;
+                                    } else if (unit == 'tbsp') {
+                                      maxLimit = 5.0;
+                                    }
+
+                                    if (value > maxLimit) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Dosage quantity seems too high (max ${maxLimit.toStringAsFixed(0)} $selectedUnit). Please check.'),
+                                          backgroundColor: Colors.red,
+                                        ),
+                                      );
+                                      return;
+                                    }
                                   } else {
                                     // Validate decimal input for other forms
                                     final value = double.tryParse(quantityCtrl.text);
@@ -897,6 +943,34 @@ class _MedDosagePageState extends State<MedDosagePage> {
                                       ScaffoldMessenger.of(context).showSnackBar(
                                         const SnackBar(
                                           content: Text('Please enter a valid positive number'),
+                                          backgroundColor: Colors.red,
+                                        ),
+                                      );
+                                      return;
+                                    }
+
+                                    // Logical validation based on unit
+                                    double maxLimit = 10.0;
+                                    String unit = selectedUnit.toLowerCase();
+                                    
+                                    if (unit.contains('tablet') || unit.contains('capsule')) {
+                                      maxLimit = 5.0;
+                                    } else if (unit == 'mg' || unit == 'units' || unit == 'iu') {
+                                      maxLimit = 2000.0;
+                                    } else if (unit == 'ml') {
+                                      maxLimit = 100.0;
+                                    } else if (unit == 'g') {
+                                      maxLimit = 50.0;
+                                    } else if (unit.contains('drop')) {
+                                      maxLimit = 30.0;
+                                    } else if (unit.contains('puff') || unit.contains('spray') || unit.contains('inhalation')) {
+                                      maxLimit = 10.0;
+                                    }
+
+                                    if (value > maxLimit) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Dosage quantity seems too high (max ${maxLimit.toStringAsFixed(0)} $selectedUnit). Please check.'),
                                           backgroundColor: Colors.red,
                                         ),
                                       );

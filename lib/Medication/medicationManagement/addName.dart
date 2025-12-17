@@ -7,6 +7,8 @@ import '../../services/enhanced_medication_service.dart';
 import '../medicationModel.dart';
 import 'addCategory.dart';
 import 'addForm.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class AddMedicationNamePage extends StatefulWidget {
   const AddMedicationNamePage({super.key});
@@ -72,7 +74,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
     final results = await EnhancedMedicationService.searchMedications(query);
     print("Found ${results.length} results");
     for (var med in results) {
-      print("  - ${med['name']} (${med['category']}) [${med['source']}]");
+      print("  - ${med['name']} (${med['category']})");
     }
     print("===================================");
   }
@@ -199,13 +201,22 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
         ),
       );
 
-      // Process image
+      // Process image - IMPORTANT: Check for null result
       print("Calling detectAndSearchMedication...");
       final results = await _ocrService.detectAndSearchMedication();
+
+      // Check if user cancelled (returns null)
+      if (results == null) {
+        print("Camera scan was cancelled by user");
+        if (context.mounted) Navigator.of(context).pop(); // Close loading dialog
+        setState(() => _isProcessingImage = false);
+        return; // Just return without showing any dialog
+      }
+
       print("Camera scan returned ${results.length} results");
 
       // Close loading dialog
-      Navigator.of(context).pop();
+      if (context.mounted) Navigator.of(context).pop();
 
       if (results.isEmpty) {
         print("No results found from camera");
@@ -216,8 +227,18 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
       }
     } catch (e) {
       print("Camera scan ERROR: $e");
-      Navigator.of(context).pop();
-      _showErrorDialog('Camera Error', 'Failed to process image: ${e.toString()}');
+
+      // Check if context is still valid before popping
+      if (context.mounted) {
+        Navigator.of(context).pop();
+
+        // Only show error if it's not a cancellation error
+        if (!e.toString().toLowerCase().contains('cancel')) {
+          _showErrorDialog('Camera Error', 'Failed to process image: ${e.toString()}');
+        } else {
+          print("Camera operation was cancelled: $e");
+        }
+      }
     } finally {
       setState(() => _isProcessingImage = false);
     }
@@ -244,7 +265,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                 Text(
                   'Detected Medications',
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: 20,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -340,7 +361,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                   onTap: () {
                     Navigator.pop(context);
                     final entry = MedicationDatabaseEntry.fromMap(med);
-                    _navigateToAddForm(entry, null);
+                    _navigateToAddForm(entry, null, ocrResults: results);
                   },
                 ),
               );
@@ -531,7 +552,10 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                     width: double.infinity,
                     margin: EdgeInsets.only(bottom: 12),
                     child: ElevatedButton.icon(
-                      onPressed: _handleCameraScan,
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _handleCameraScan();
+                      },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Color(0xFF2E96B2),
                         foregroundColor: Colors.white,
@@ -553,34 +577,41 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
                     ),
                   ),
 
-                  // Quick Test Buttons Section
-                  if (kDebugMode) ...[
-                    SizedBox(height: 16),
-                    Divider(height: 1, color: Colors.grey[300]),
-                    SizedBox(height: 12),
-
-                    Text(
-                      'Quick Tests:',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.grey[600],
-                      ),
+                  // Scanning Tips Section
+                  SizedBox(height: 16),
+                  Container(
+                    padding: EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[50],
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey[200]!),
                     ),
-
-                    SizedBox(height: 12),
-
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.center,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildTestButton('Paracetamol', Colors.green),
-                        _buildTestButton('Ibuprofen', Colors.blue),
-                        _buildTestButton('Amoxicillin', Colors.purple),
+                        Row(
+                          children: [
+                            Icon(Icons.tips_and_updates_outlined, size: 16, color: Colors.orange[700]),
+                            SizedBox(width: 8),
+                            Text(
+                              "Scanning Tips",
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.grey[800],
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 8),
+                        _buildTipItem(Icons.wb_sunny_outlined, "Ensure bright lighting"),
+                        SizedBox(height: 4),
+                        _buildTipItem(Icons.crop_free, "Keep text inside frame"),
+                        SizedBox(height: 4),
+                        _buildTipItem(Icons.blur_off, "Hold camera steady"),
                       ],
                     ),
-                  ],
+                  ),
                 ],
               ),
 
@@ -601,6 +632,19 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildTipItem(IconData icon, String text) {
+    return Row(
+      children: [
+        Icon(icon, size: 14, color: Colors.grey[500]),
+        SizedBox(width: 8),
+        Text(
+          text,
+          style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+        ),
+      ],
     );
   }
 
@@ -682,11 +726,22 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
 
   // ==================== EXISTING METHODS ====================
 
-  void _navigateToAddForm(MedicationDatabaseEntry? entry, String? customName) {
+  Future<void> _navigateToAddForm(MedicationDatabaseEntry? entry, String? customName, {List<Map<String, dynamic>>? ocrResults}) async {
     Medication medication;
     String? preSelectedForm;
     List<String>? availableForms;
     String? suggestedCategory;
+
+    // --- DUPLICATE CHECK START ---
+    final String nameToCheck = entry?.name ?? customName ?? searchCtrl.text.trim();
+    if (nameToCheck.isNotEmpty) {
+      bool exists = await _checkIfMedicationExists(nameToCheck);
+      if (exists) {
+        if (mounted) _showDuplicateWarning(nameToCheck);
+        return;
+      }
+    }
+    // --- DUPLICATE CHECK END ---
 
     if (entry != null) {
       medication = Medication.fromDatabaseEntry(entry);
@@ -729,6 +784,13 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
         ),
       ),
     ).then((value) {
+      if (!mounted) return;
+
+      // Only handle return if this page is the current active page.
+      // this prevents showing the dialog if the user has successfully completed the flow
+      // and we are navigating to Home (which removes this route).
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+
       if (value != null && value is Medication) {
         Navigator.push(
           context,
@@ -739,6 +801,11 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
             ),
           ),
         );
+      } else {
+        // User cancelled/went back. If we have previous OCR results, show them again.
+        if (ocrResults != null) {
+          _showOCRResultsDialog(ocrResults);
+        }
       }
     });
   }
@@ -791,13 +858,61 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
     );
   }
 
+  // Check if medication already exists in Firestore
+  Future<bool> _checkIfMedicationExists(String name) async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return false;
+
+      final normalizedName = name.trim().toLowerCase();
+
+      final snapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('medications')
+          .get();
+
+      for (var doc in snapshot.docs) {
+        final existingName = (doc.data()['name'] as String?)?.trim().toLowerCase();
+        if (existingName == normalizedName) {
+          return true;
+        }
+      }
+      return false;
+    } catch (e) {
+      print("Error checking for duplicate medication: $e");
+      return false;
+    }
+  }
+
+  void _showDuplicateWarning(String name) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.orange),
+            SizedBox(width: 10),
+            Text("Medication Exists"),
+          ],
+        ),
+        content: Text("The medication '$name' is already in your list."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text("OK"),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ==================== BUILD METHOD ====================
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      floatingActionButton: _buildCameraFAB(),
       body: Stack(
         children: [
           Container(height: 250, width: double.infinity, color: const Color(0xFF2E96B2)),
@@ -972,16 +1087,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
     print("\n=== DEBUG TESTS COMPLETE ===");
   }
 
-  Widget _buildCameraFAB() {
-    return FloatingActionButton(
-      onPressed: _isProcessingImage ? null : _handleCameraScan,
-      backgroundColor: Color(0xFF2E96B2),
-      tooltip: 'Scan medication label',
-      child: _isProcessingImage
-          ? CircularProgressIndicator(color: Colors.white, strokeWidth: 3)
-          : Icon(Icons.camera_alt, size: 28),
-    );
-  }
+
 
   Widget _buildMedicationCard(MedicationDatabaseEntry entry) {
     return ListTile(
@@ -1016,24 +1122,6 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
               );
             }).toList(),
           ),
-          // Show source if available
-          if (entry.source != null && entry.source!.isNotEmpty)
-            Container(
-              margin: EdgeInsets.only(top: 4),
-              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: _getSourceColor(entry.source!),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                entry.source!,
-                style: TextStyle(
-                  fontSize: 9,
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
         ],
       ),
       trailing: Icon(Icons.arrow_forward_ios, size: 16),
@@ -1041,21 +1129,7 @@ class _AddMedicationNamePageState extends State<AddMedicationNamePage> {
     );
   }
 
-  // Helper to get source color
-  Color _getSourceColor(String source) {
-    switch (source.toLowerCase()) {
-      case 'local':
-        return Colors.blue;
-      case 'kaggle':
-        return Colors.green;
-      case 'api':
-        return Colors.orange;
-      case 'basic':
-        return Colors.grey;
-      default:
-        return Color(0xFF2E96B2);
-    }
-  }
+
 
   Widget _buildEmptyState() {
     return SingleChildScrollView(
