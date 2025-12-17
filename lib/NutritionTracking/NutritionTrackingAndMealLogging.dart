@@ -5,7 +5,6 @@ import '../../../services/firebase_service.dart';
 import '../database/food_database.dart';
 import '../ReminderModule/notificationEntry.dart';
 
-
 // Export this class to be used by HomePage
 class NutritionMealPage extends StatefulWidget {
   const NutritionMealPage({super.key});
@@ -93,12 +92,7 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
           ),
         ),
 
-        IconButton(
-          icon: Icon(Icons.notifications_none_outlined, color: Color(0xFF2E96B2), size: 35),
-          onPressed: () {
-            // TODO: Handle notifications tap
-          },
-        ),
+        // clock reminder icon
         const NotificationEntryButton(),
       ],
     );
@@ -672,6 +666,7 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
   }
 
   Future<void> _showAddMealDialog(String mealType, {MealLog? existingMeal, bool redirectToSummary = false}) {
+    final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
     final TextEditingController foodController =
     TextEditingController(text: existingMeal?.foodName ?? "");
 
@@ -721,307 +716,366 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                 constraints: BoxConstraints(
                   maxHeight: MediaQuery.of(context).size.height * 0.8,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20.0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: Color(0xFF2E96B2).withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(12),
+                child: Form(
+                  key: _formKey,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Color(0xFF2E96B2).withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                Icons.restaurant_menu_rounded,
+                                color: Color(0xFF2E96B2),
+                                size: 24,
+                              ),
                             ),
-                            child: Icon(
-                              Icons.restaurant_menu_rounded,
-                              color: Color(0xFF2E96B2),
-                              size: 24,
+                            SizedBox(width: 12),
+                            Text(
+                              existingMeal == null ? "Add $mealType" : "Edit $mealType",
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.grey,
+                              ),
                             ),
-                          ),
-                          SizedBox(width: 12),
-                          Text(
-                            existingMeal == null ? "Add $mealType" : "Edit $mealType",
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.grey,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              TextField(
-                                controller: foodController,
-                                decoration: InputDecoration(
-                                  labelText: "Food Name",
-                                  hintText: "Type food name...",
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                    borderSide: BorderSide(color: Colors.grey[300]!),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // Food Name Field with validation
+                                TextFormField(
+                                  controller: foodController,
+                                  decoration: InputDecoration(
+                                    labelText: "Food Name *",
+                                    hintText: "Type food name...",
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      borderSide: BorderSide(color: Colors.grey[300]!),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      borderSide: BorderSide(color: Color(0xFF2E96B2)),
+                                    ),
+                                    errorBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      borderSide: BorderSide(color: Colors.red),
+                                    ),
+                                    prefixIcon: Icon(Icons.search_rounded, color: Colors.grey[500]),
                                   ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                    borderSide: BorderSide(color: Color(0xFF2E96B2)),
-                                  ),
-                                  prefixIcon: Icon(Icons.search_rounded, color: Colors.grey[500]),
-                                ),
-                                onChanged: (value) {
-                                  setStateDialog(() {
-                                    final query = value.trim().toLowerCase();
-                                    if (query.isEmpty) {
-                                      suggestions = [];
-                                    } else {
-                                      suggestions = FoodDatabase.foods.keys
-                                          .where((item) => item
-                                          .toLowerCase()
-                                          .contains(query))
-                                          .take(6)
-                                          .toList();
+                                  validator: (value) {
+                                    if (value == null || value.trim().isEmpty) {
+                                      return 'Please enter a food name';
                                     }
-                                    updateNutrition();
-                                  });
-                                },
-                              ),
-
-                              const SizedBox(height: 12),
-
-                              // Suggestions list with fixed height
-                              if (suggestions.isNotEmpty && foodController.text.isNotEmpty)
-                                Container(
-                                  height: 150,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(color: Colors.grey.shade300),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: ListView.builder(
-                                    shrinkWrap: true,
-                                    itemCount: suggestions.length,
-                                    itemBuilder: (context, index) {
-                                      final item = suggestions[index];
-                                      return ListTile(
-                                        leading: Icon(Icons.fastfood_rounded, color: Color(0xFF2E96B2)),
-                                        title: Text(item),
-                                        onTap: () {
-                                          setStateDialog(() {
-                                            foodController.text =
-                                                item[0].toUpperCase() + item.substring(1);
-                                            suggestions.clear();
-                                            updateNutrition();
-                                          });
-                                        },
-                                      );
-                                    },
-                                  ),
+                                    return null;
+                                  },
+                                  onChanged: (value) {
+                                    setStateDialog(() {
+                                      final query = value.trim().toLowerCase();
+                                      if (query.isEmpty) {
+                                        suggestions = [];
+                                      } else {
+                                        suggestions = FoodDatabase.foods.keys
+                                            .where((item) => item
+                                            .toLowerCase()
+                                            .contains(query))
+                                            .take(6)
+                                            .toList();
+                                      }
+                                      updateNutrition();
+                                    });
+                                  },
                                 ),
 
-                              const SizedBox(height: 16),
+                                const SizedBox(height: 12),
 
-                              DropdownButtonFormField<String>(
-                                value: portionSize,
-                                decoration: InputDecoration(
-                                  labelText: "Portion Size",
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                    borderSide: BorderSide(color: Color(0xFF2E96B2)),
-                                  ),
-                                ),
-                                items: ["Small", "Medium", "Large"]
-                                    .map((portion) => DropdownMenuItem(
-                                  value: portion,
-                                  child: Text(portion),
-                                ))
-                                    .toList(),
-                                onChanged: (value) {
-                                  setStateDialog(() {
-                                    portionSize = value!;
-                                    portionMultiplier = portionSize == "Small"
-                                        ? 0.5
-                                        : portionSize == "Medium"
-                                        ? 1.0
-                                        : 1.5;
-                                    updateNutrition();
-                                  });
-                                },
-                              ),
-
-                              const SizedBox(height: 16),
-
-                              // Nutrition information card
-                              Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: calories > 0 ? Color(0xFFE8F5E8) : Color(0xFFFFF0F0),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: calories > 0 ? Colors.green.shade200 : Colors.red.shade200,
-                                  ),
-                                ),
-                                child: Column(
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          calories > 0 ? Icons.check_circle_rounded : Icons.info_rounded,
-                                          color: calories > 0 ? Colors.green : Colors.red,
-                                        ),
-                                        SizedBox(width: 8),
-                                        Text(
-                                          calories > 0 ? "Nutrition Information" : "Food Not Found",
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: calories > 0 ? Colors.green : Colors.red,
-                                          ),
-                                        ),
-                                      ],
+                                // Suggestions list with fixed height
+                                if (suggestions.isNotEmpty && foodController.text.isNotEmpty)
+                                  Container(
+                                    height: 150,
+                                    decoration: BoxDecoration(
+                                      border: Border.all(color: Colors.grey.shade300),
+                                      borderRadius: BorderRadius.circular(12),
                                     ),
-                                    SizedBox(height: 8),
-                                    Text(
-                                      calories > 0
-                                          ? "🔥 $calories cal • 🥩 ${protein.toStringAsFixed(1)}g • 🍚 ${carbs.toStringAsFixed(1)}g • 🥑 ${fat.toStringAsFixed(1)}g"
-                                          : "This food is not in our database",
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        color: calories > 0 ? Colors.green.shade800 : Colors.red.shade800,
-                                      ),
+                                    child: ListView.builder(
+                                      shrinkWrap: true,
+                                      itemCount: suggestions.length,
+                                      itemBuilder: (context, index) {
+                                        final item = suggestions[index];
+                                        return ListTile(
+                                          leading: Icon(Icons.fastfood_rounded, color: Color(0xFF2E96B2)),
+                                          title: Text(item),
+                                          onTap: () {
+                                            setStateDialog(() {
+                                              foodController.text =
+                                                  item[0].toUpperCase() + item.substring(1);
+                                              suggestions.clear();
+                                              updateNutrition();
+                                            });
+                                          },
+                                        );
+                                      },
                                     ),
-                                  ],
-                                ),
-                              ),
+                                  ),
 
-                              // only show the custom-add card if user typed something and food not found
-                              if (foodController.text.trim().isNotEmpty && calories == 0)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 12.0),
-                                  child: Card(
-                                    elevation: 2,
-                                    shape: RoundedRectangleBorder(
+                                const SizedBox(height: 16),
+
+                                // Portion Size Dropdown with validation
+                                DropdownButtonFormField<String>(
+                                  value: portionSize,
+                                  decoration: InputDecoration(
+                                    labelText: "Portion Size *",
+                                    border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(16),
                                     ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(16),
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      borderSide: BorderSide(color: Color(0xFF2E96B2)),
+                                    ),
+                                    errorBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      borderSide: BorderSide(color: Colors.red),
+                                    ),
+                                  ),
+                                  items: ["Small", "Medium", "Large"]
+                                      .map((portion) => DropdownMenuItem(
+                                    value: portion,
+                                    child: Text(portion),
+                                  ))
+                                      .toList(),
+                                  onChanged: (value) {
+                                    setStateDialog(() {
+                                      portionSize = value!;
+                                      portionMultiplier = portionSize == "Small"
+                                          ? 0.5
+                                          : portionSize == "Medium"
+                                          ? 1.0
+                                          : 1.5;
+                                      updateNutrition();
+                                    });
+                                  },
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Please select a portion size';
+                                    }
+                                    return null;
+                                  },
+                                ),
+
+                                const SizedBox(height: 16),
+
+                                // Nutrition information card with error state
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: calories > 0 ? Color(0xFFE8F5E8) : Color(0xFFFFF0F0),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: calories > 0 ? Colors.green.shade200 : Colors.red.shade200,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Row(
                                         children: [
-                                          Icon(Icons.info_outline_rounded, color: Colors.orange, size: 28),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  "Add Custom Food",
-                                                  style: TextStyle(
-                                                      fontWeight: FontWeight.bold,
-                                                      fontSize: 16
-                                                  ),
-                                                ),
-                                                SizedBox(height: 4),
-                                                Text(
-                                                  "Add this food manually to save it for later",
-                                                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                                                ),
-                                              ],
-                                            ),
+                                          Icon(
+                                            calories > 0 ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                                            color: calories > 0 ? Colors.green : Colors.red,
                                           ),
-                                          ElevatedButton(
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: Color(0xFF2E96B2),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius: BorderRadius.circular(12),
-                                              ),
+                                          SizedBox(width: 8),
+                                          Text(
+                                            calories > 0 ? "Nutrition Information" : "Food Not Found",
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: calories > 0 ? Colors.green : Colors.red,
                                             ),
-                                            onPressed: () {
-                                              Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (context) => AddCustomFoodPage(
-                                                    mealType: mealType,
-                                                    onSave:
-                                                        (name, cal, protein, carbs, fat, portion) async {
-                                                      // Save custom food to Firebase
-                                                      await _saveCustomFoodToFirebase(
-                                                        name: name,
-                                                        calories: cal,
-                                                        protein: protein,
-                                                        carbs: carbs,
-                                                        fat: fat,
-                                                      );
-
-                                                      // Create and add the meal
-                                                      final newMeal = MealLog(
-                                                        date: DateTime.now(),
-                                                        mealType: mealType,
-                                                        foodName: name,
-                                                        portion: portion,
-                                                        calories: cal,
-                                                        protein: protein,
-                                                        carbs: carbs,
-                                                        fat: fat,
-                                                      );
-                                                      await _addMeal(mealType, newMeal);
-
-                                                      // Close the add food page
-                                                      Navigator.pop(context);
-
-                                                      // Close the meal dialog
-                                                      Navigator.pop(context);
-
-                                                      // Navigate to summary page if redirectToSummary is true
-                                                      if (redirectToSummary) {
-                                                        _navigateToSummaryPage();
-                                                      }
-                                                    },
-                                                  ),
-                                                ),
-                                              );
-                                            },
-                                            child: const Text("Add"),
                                           ),
                                         ],
                                       ),
-                                    ),
+                                      SizedBox(height: 8),
+                                      Text(
+                                        calories > 0
+                                            ? "🔥 $calories cal • 🥩 ${protein.toStringAsFixed(1)}g • 🍚 ${carbs.toStringAsFixed(1)}g • 🥑 ${fat.toStringAsFixed(1)}g"
+                                            : "Please select a food from suggestions or add as custom food",
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          color: calories > 0 ? Colors.green.shade800 : Colors.red.shade800,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                            ],
+
+
+                                // only show the custom-add card if user typed something and food not found
+                                if (foodController.text.trim().isNotEmpty && calories == 0)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 12.0),
+                                    child: Card(
+                                      elevation: 2,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: Row(
+                                          crossAxisAlignment: CrossAxisAlignment.center,
+                                          children: [
+                                            Icon(Icons.info_outline_rounded, color: Colors.orange, size: 28),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    "Add Custom Food",
+                                                    style: TextStyle(
+                                                        fontWeight: FontWeight.bold,
+                                                        fontSize: 16
+                                                    ),
+                                                  ),
+                                                  SizedBox(height: 4),
+                                                  Text(
+                                                    "Add this food manually to save it for later",
+                                                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            ElevatedButton(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: Color(0xFF2E96B2),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius: BorderRadius.circular(12),
+                                                ),
+                                              ),
+                                              onPressed: () {
+                                                Navigator.push(
+                                                  context,
+                                                  MaterialPageRoute(
+                                                    builder: (context) => AddCustomFoodPage(
+                                                      mealType: mealType,
+                                                      initialFoodName: foodController.text.trim(),
+                                                      onSave:
+                                                          (name, cal, protein, carbs, fat, portion) async {
+                                                        // Save custom food to Firebase
+                                                        await _saveCustomFoodToFirebase(
+                                                          name: name,
+                                                          calories: cal,
+                                                          protein: protein,
+                                                          carbs: carbs,
+                                                          fat: fat,
+                                                        );
+
+                                                        // Create and add the meal
+                                                        final newMeal = MealLog(
+                                                          date: DateTime.now(),
+                                                          mealType: mealType,
+                                                          foodName: name,
+                                                          portion: portion,
+                                                          calories: cal,
+                                                          protein: protein,
+                                                          carbs: carbs,
+                                                          fat: fat,
+                                                        );
+                                                        await _addMeal(mealType, newMeal);
+
+                                                        // Close the add food page
+                                                        Navigator.pop(context);
+
+                                                        // Close the meal dialog
+                                                        Navigator.pop(context);
+
+                                                        // Navigate to summary page if redirectToSummary is true
+                                                        if (redirectToSummary) {
+                                                          _navigateToSummaryPage();
+                                                        }
+                                                      },
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                              child: const Text("Add"),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
 
-                      const SizedBox(height: 20),
+                        const SizedBox(height: 20),
 
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.grey[600],
-                              padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                            ),
-                            onPressed: () => Navigator.of(context).pop(),
-                            child: const Text("Cancel"),
-                          ),
-                          const SizedBox(width: 8),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Color(0xFF2E96B2),
-                              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.grey[600],
+                                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                               ),
+                              onPressed: () => Navigator.of(context).pop(),
+                              child: const Text("Cancel"),
                             ),
-                            onPressed: () async {
-                              String foodName = foodController.text.trim();
-                              if (calories > 0 && foodName.isNotEmpty) {
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Color(0xFF2E96B2),
+                                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () async {
+                                // Validate form
+                                if (!_formKey.currentState!.validate()) {
+                                  return;
+                                }
+
+                                String foodName = foodController.text.trim();
+
+                                // Validate that food is in database or has nutrition info
+                                if (calories <= 0) {
+                                  // Show inline error in the dialog
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Row(
+                                        children: [
+                                          Icon(Icons.error_outline, color: Colors.white, size: 20),
+                                          SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              "Food not found. Please select from suggestions or add as custom food",
+                                              style: TextStyle(fontSize: 14),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      backgroundColor: Colors.red,
+                                      behavior: SnackBarBehavior.floating,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      duration: Duration(seconds: 3),
+                                    ),
+                                  );
+                                  return;
+                                }
+
                                 if (existingMeal != null) {
                                   // Update existing meal
                                   final updatedMeal = MealLog(
@@ -1054,29 +1108,34 @@ class _NutritionMealPageState extends State<NutritionMealPage> {
                                 Navigator.of(context).pop();
 
                                 if (existingMeal == null) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text("✅ Added $foodName to $mealType"),
-                                      backgroundColor: Colors.green,
-                                      behavior: SnackBarBehavior.floating,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
+                                  // Show success message on the main page
+                                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text("✅ Added $foodName to $mealType"),
+                                        backgroundColor: Colors.green,
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
                                       ),
-                                    ),
-                                  );
+                                    );
+                                  });
                                 }
 
                                 // Navigate to summary page if redirectToSummary is true
                                 if (redirectToSummary) {
-                                  _navigateToSummaryPage();
+                                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                                    _navigateToSummaryPage();
+                                  });
                                 }
-                              }
-                            },
-                            child: Text(existingMeal == null ? "Add Meal" : "Save Changes"),
-                          ),
-                        ],
-                      ),
-                    ],
+                              },
+                              child: Text(existingMeal == null ? "Add Meal" : "Save Changes"),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1570,9 +1629,6 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
       }
     });
 
-    double avgCaloriesPerDay = totalDays > 0 ? totalCalories / totalDays : 0;
-    double avgMealsPerDay = totalDays > 0 ? totalMeals / totalDays : 0;
-
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -1632,7 +1688,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
           ),
           const SizedBox(height: 24),
 
-          // MEALS SECTION - Clearer grouping
+          // MEALS SECTION - Only Total Meals
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1647,33 +1703,19 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
                   ),
                 ),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildSimpleStatItem(
-                      value: totalMeals.toString(),
-                      label: "Total Meals",
-                      icon: Icons.restaurant_menu_rounded,
-                      color: Color(0xFF2E96B2),
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: _buildSimpleStatItem(
-                      value: avgMealsPerDay.toStringAsFixed(0),
-                      label: "Average Per Day",
-                      icon: Icons.timeline_rounded,
-                      color: Color(0xFF4ECDC4),
-                    ),
-                  ),
-                ],
+              // Single stat item for Total Meals only
+              _buildSimpleStatItem(
+                value: totalMeals.toString(),
+                label: "Total Meals",
+                icon: Icons.restaurant_menu_rounded,
+                color: Color(0xFF2E96B2),
               ),
             ],
           ),
 
           const SizedBox(height: 20),
 
-          // CALORIES SECTION - Clearer grouping
+          // CALORIES SECTION - Only Total Calories
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1688,26 +1730,12 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
                   ),
                 ),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildSimpleStatItem(
-                      value: "${totalCalories.toInt()}",
-                      label: "Total Calories",
-                      icon: Icons.local_fire_department_rounded,
-                      color: Colors.orange,
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: _buildSimpleStatItem(
-                      value: avgCaloriesPerDay.toInt().toString(),
-                      label: "Average Per Day",
-                      icon: Icons.timeline_rounded,
-                      color: Color(0xFFFF6B6B),
-                    ),
-                  ),
-                ],
+              // Single stat item for Total Calories only
+              _buildSimpleStatItem(
+                value: "${totalCalories.toInt()}",
+                label: "Total Calories",
+                icon: Icons.local_fire_department_rounded,
+                color: Colors.orange,
               ),
             ],
           ),
@@ -1740,14 +1768,14 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
             children: [
               Icon(
                 icon,
-                size: 22,
+                size: 28,
                 color: color,
               ),
               const SizedBox(width: 8),
               Text(
                 value,
                 style: TextStyle(
-                  fontSize: 24,
+                  fontSize: 28,
                   fontWeight: FontWeight.bold,
                   color: color,
                 ),
@@ -1758,7 +1786,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
           Text(
             label,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: 16,
               color: Colors.grey[600],
               fontWeight: FontWeight.w500,
             ),
@@ -1909,7 +1937,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
         case "dinner":
           return const Color(0xFFFF6B9D);
         case "snacks":
-          return const Color(0xFFFFE66D);
+          return const Color(0xFF5AC8FF);
         default:
           return const Color(0xFF2E96B2);
       }
@@ -1982,6 +2010,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
               style: TextStyle(
                 fontSize: 14,
                 color: Colors.grey[600],
+                fontWeight: FontWeight.w500,
               ),
             ),
             const SizedBox(height: 8),
@@ -2023,48 +2052,277 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
     required double fat,
     bool compact = false,
   }) {
-    final textStyle = compact
-        ? TextStyle(fontSize: 12, color: Colors.grey.shade700)
-        : const TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.w500,
-      color: Colors.grey,
-    );
-
     if (compact) {
+      // Use Wrap instead of Row to allow items to wrap
       return Wrap(
-        spacing: 12,
-        runSpacing: 4,
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.start,
         children: [
-          Text("🔥 $calories cal", style: textStyle.copyWith(
-            color: Colors.red.shade600,
-            fontWeight: FontWeight.bold,
-          )),
-          Text("🥩 ${protein.toStringAsFixed(1)}g", style: textStyle),
-          Text("🍚 ${carbs.toStringAsFixed(1)}g", style: textStyle),
-          Text("🥑 ${fat.toStringAsFixed(1)}g", style: textStyle),
+          // Calories
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.red.shade50,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  "🔥",
+                  style: TextStyle(fontSize: 14),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  "$calories cal",
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.red.shade700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Protein
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.blue.shade50,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  "🥩",
+                  style: TextStyle(fontSize: 14),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  "${protein.toStringAsFixed(1)}g",
+                  style: TextStyle(
+                    fontSize: 12, // Smaller font
+                    fontWeight: FontWeight.w600,
+                    color: Colors.blue.shade700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Carbs
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.green.shade50,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  "🍚",
+                  style: TextStyle(fontSize: 14),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  "${carbs.toStringAsFixed(1)}g",
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.green.shade700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Fat
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.amber.shade50,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  "🥑",
+                  style: TextStyle(fontSize: 14),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  "${fat.toStringAsFixed(1)}g",
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.amber.shade700,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       );
     } else {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min, // Added to prevent overflow
         children: [
-          Text(
-            "🔥 $calories calories",
-            style: textStyle.copyWith(
-              color: Colors.red.shade600,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 16,
-            runSpacing: 4,
+          // Calories
+          Row(
             children: [
-              Text("🥩 ${protein.toStringAsFixed(1)}g protein", style: textStyle),
-              Text("🍚 ${carbs.toStringAsFixed(1)}g carbs", style: textStyle),
-              Text("🥑 ${fat.toStringAsFixed(1)}g fat", style: textStyle),
+              Text(
+                "🔥",
+                style: TextStyle(fontSize: 20),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  "$calories CALORIES",
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.red.shade700,
+                    letterSpacing: 0.5,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
+          ),
+          const SizedBox(height: 12),
+
+          SizedBox(
+            height: 100,
+            child: GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 3,
+              crossAxisSpacing: 6,
+              mainAxisSpacing: 6,
+              childAspectRatio: 1.1,
+              padding: EdgeInsets.zero,
+              children: [
+                // Protein
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.shade50,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.blue.shade100),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        "🥩",
+                        style: TextStyle(fontSize: 14),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        "PROTEIN",
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue.shade600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        "${protein.toStringAsFixed(1)}g",
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue.shade800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Carbs
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.green.shade100),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        "🍚",
+                        style: TextStyle(fontSize: 14),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        "CARBS",
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green.shade600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        "${carbs.toStringAsFixed(1)}g",
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green.shade800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Fat
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.amber.shade100),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        "🥑",
+                        style: TextStyle(fontSize: 14),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        "FAT",
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.amber.shade600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        "${fat.toStringAsFixed(1)}g",
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.amber.shade800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       );
@@ -2192,6 +2450,7 @@ class _DailySummaryPageState extends State<DailySummaryPage> {
 /// ADD CUSTOM FOOD PAGE
 class AddCustomFoodPage extends StatefulWidget {
   final String mealType;
+  final String? initialFoodName;
   final Function(
       String name,
       int calories,
@@ -2204,6 +2463,7 @@ class AddCustomFoodPage extends StatefulWidget {
   const AddCustomFoodPage({
     super.key,
     required this.mealType,
+    this.initialFoodName,
     required this.onSave,
   });
 
@@ -2220,6 +2480,18 @@ class _AddCustomFoodPageState extends State<AddCustomFoodPage> {
 
   String portionSize = "Medium";
 
+  // Form key for validation
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void initState() {
+    super.initState();
+    // Pre-fill food name if provided
+    if (widget.initialFoodName != null) {
+      nameController.text = widget.initialFoodName!;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -2230,165 +2502,289 @@ class _AddCustomFoodPageState extends State<AddCustomFoodPage> {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: ListView(
-          children: [
-            Container(
-              padding: EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 15,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  TextField(
-                    controller: nameController,
-                    decoration: InputDecoration(
-                      labelText: "Food Name",
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Color(0xFF2E96B2)),
-                      ),
+      body: Form(
+        key: _formKey,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: ListView(
+            children: [
+              Container(
+                padding: EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.05),
+                      blurRadius: 15,
+                      offset: Offset(0, 4),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: caloriesController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: "Calories",
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Color(0xFF2E96B2)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: proteinController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: "Protein (g)",
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Color(0xFF2E96B2)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: carbsController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: "Carbs (g)",
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Color(0xFF2E96B2)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: fatController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: "Fat (g)",
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Color(0xFF2E96B2)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  DropdownButtonFormField(
-                    value: portionSize,
-                    items: ["Small", "Medium", "Large"]
-                        .map((p) => DropdownMenuItem(value: p, child: Text(p)))
-                        .toList(),
-                    onChanged: (v) => setState(() => portionSize = v!),
-                    decoration: InputDecoration(
-                      labelText: "Portion Size",
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Color(0xFF2E96B2)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 25),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Color(0xFF2E96B2),
-                      padding: EdgeInsets.symmetric(vertical: 18),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    onPressed: () {
-                      String name = nameController.text.trim();
-                      int calories = int.tryParse(caloriesController.text) ?? 0;
-                      double protein = double.tryParse(proteinController.text) ?? 0;
-                      double carbs = double.tryParse(carbsController.text) ?? 0;
-                      double fat = double.tryParse(fatController.text) ?? 0;
-
-                      if (name.isEmpty || calories <= 0) return;
-
-                      double portion = portionSize == "Small"
-                          ? 0.5
-                          : portionSize == "Medium"
-                          ? 1.0
-                          : 1.5;
-
-                      widget.onSave(name, calories, protein, carbs, fat, portion);
-
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            "✅ Added $name ($calories kcal)",
-                            style: const TextStyle(fontSize: 16),
-                          ),
-                          backgroundColor: Colors.green,
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    // Food Name Field with validation
+                    TextFormField(
+                      controller: nameController,
+                      decoration: InputDecoration(
+                        labelText: "Food Name *",
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                      );
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Color(0xFF2E96B2)),
+                        ),
+                        errorBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.red),
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please enter a food name';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
 
-                      Navigator.pop(context);
-                      Navigator.pop(context);
-                    },
-                    child: const Text("Save Food", style: TextStyle(fontSize: 16)),
-                  ),
-                ],
+                    // Calories Field with validation
+                    TextFormField(
+                      controller: caloriesController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: "Calories *",
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Color(0xFF2E96B2)),
+                        ),
+                        errorBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.red),
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please enter calories';
+                        }
+                        final calories = int.tryParse(value);
+                        if (calories == null) {
+                          return 'Please enter a valid number';
+                        }
+                        if (calories <= 0) {
+                          return 'Calories must be greater than 0';
+                        }
+                        if (calories > 5000) {
+                          return 'Calories seem too high';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Protein Field with validation
+                    TextFormField(
+                      controller: proteinController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: "Protein (g) *",
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Color(0xFF2E96B2)),
+                        ),
+                        errorBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.red),
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please enter protein amount';
+                        }
+                        final protein = double.tryParse(value);
+                        if (protein == null) {
+                          return 'Please enter a valid number';
+                        }
+                        if (protein < 0) {
+                          return 'Protein cannot be negative';
+                        }
+                        if (protein > 200) {
+                          return 'Protein seems too high';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Carbs Field with validation
+                    TextFormField(
+                      controller: carbsController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: "Carbs (g) *",
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Color(0xFF2E96B2)),
+                        ),
+                        errorBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.red),
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please enter carbs amount';
+                        }
+                        final carbs = double.tryParse(value);
+                        if (carbs == null) {
+                          return 'Please enter a valid number';
+                        }
+                        if (carbs < 0) {
+                          return 'Carbs cannot be negative';
+                        }
+                        if (carbs > 500) {
+                          return 'Carbs seem too high';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Fat Field with validation
+                    TextFormField(
+                      controller: fatController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: "Fat (g) *",
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Color(0xFF2E96B2)),
+                        ),
+                        errorBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.red),
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please enter fat amount';
+                        }
+                        final fat = double.tryParse(value);
+                        if (fat == null) {
+                          return 'Please enter a valid number';
+                        }
+                        if (fat < 0) {
+                          return 'Fat cannot be negative';
+                        }
+                        if (fat > 200) {
+                          return 'Fat seems too high';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Portion Size Dropdown
+                    DropdownButtonFormField(
+                      value: portionSize,
+                      items: ["Small", "Medium", "Large"]
+                          .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                          .toList(),
+                      onChanged: (v) => setState(() => portionSize = v!),
+                      decoration: InputDecoration(
+                        labelText: "Portion Size",
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Color(0xFF2E96B2)),
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.toString().isEmpty) {
+                          return 'Please select a portion size';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 25),
+
+                    // Required fields note
+                    Container(
+                      padding: EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.blue.shade100),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.info_outline, color: Colors.blue, size: 20),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              "Fields marked with * are required",
+                              style: TextStyle(
+                                color: Colors.blue.shade800,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Save Button
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Color(0xFF2E96B2),
+                        padding: EdgeInsets.symmetric(vertical: 18),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () {
+                        // Validate form
+                        if (!_formKey.currentState!.validate()) {
+                          return;
+                        }
+
+                        String name = nameController.text.trim();
+                        int calories = int.tryParse(caloriesController.text) ?? 0;
+                        double protein = double.tryParse(proteinController.text) ?? 0;
+                        double carbs = double.tryParse(carbsController.text) ?? 0;
+                        double fat = double.tryParse(fatController.text) ?? 0;
+
+                        double portion = portionSize == "Small"
+                            ? 0.5
+                            : portionSize == "Medium"
+                            ? 1.0
+                            : 1.5;
+
+                        widget.onSave(name, calories, protein, carbs, fat, portion);
+                      },
+                      child: const Text("Save Food", style: TextStyle(fontSize: 16)),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

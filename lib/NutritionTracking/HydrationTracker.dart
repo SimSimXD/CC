@@ -18,6 +18,7 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
   final int glassSize = 250; // standard glass size in ml
   bool _showCelebration = false;
   bool _hasUsedCustomAmount = false;
+  int _hydrationStreak = 0;
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -96,6 +97,15 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
         print("No hydration log for today, creating new...");
         await _saveHydrationToFirebase();
       }
+
+      // Calculate streak
+      if (user != null) {
+        final streak = await _calculateStreak(user.uid);
+        setState(() {
+          _hydrationStreak = streak;
+        });
+      }
+
     } catch (e) {
       print('Error loading hydration data: $e');
     }
@@ -138,8 +148,9 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
 
       print("Hydration saved to Firebase: $currentIntake ml");
 
-      // Check for badge unlocks when water is added
-      await _checkForBadgeUnlocks(user.uid, goalReached);
+      // Check for permanent badges
+      await _checkForPermanentBadgeUnlocks(user.uid);
+
     } catch (e) {
       print('Error saving hydration to Firebase: $e');
       rethrow;
@@ -164,8 +175,9 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
 
       print("Daily goal saved to Firebase: $newGoal ml");
 
-      // Check for goal-related badge unlocks
-      await _checkForBadgeUnlocks(user.uid, false);
+      // Check for permanent badges when goal is set
+      await _checkForPermanentBadgeUnlocks(user.uid);
+
     } catch (e) {
       print('Error saving daily goal to Firebase: $e');
       rethrow;
@@ -193,26 +205,54 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
       });
 
       print("Custom amount marked as used");
+
+      // Check for custom-related badges
+      if (user != null) {
+        await _checkForPermanentBadgeUnlocks(user.uid);
+      }
+
     } catch (e) {
       print('Error marking custom amount: $e');
     }
   }
 
-  // Check for badge unlocks
-  Future<void> _checkForBadgeUnlocks(String userId, bool goalReached) async {
+  // PERMANENT BADGE METHODS - USING YOUR EXISTING BADGES
+
+  Future<void> _checkForPermanentBadgeUnlocks(String userId) async {
     try {
-      // Check each badge
-      final badgesSnapshot = await _firestore.collection('hydrationBadges').get();
+      // Your existing permanent badges
+      final permanentBadges = [
+        {
+          'id': 'first_drop',
+          'name': 'First Drop',
+          'icon': '💧',
+          'color': '#2E96B2',
+          'description': 'Log your first water intake',
+        },
+        {
+          'id': 'custom_pour',
+          'name': 'Custom Pour',
+          'icon': '⚙️',
+          'color': '#95A5A6',
+          'description': 'Use custom water amount',
+        },
+        {
+          'id': 'goal_setter',
+          'name': 'Goal Setter',
+          'icon': '🏁',
+          'color': '#1ABC9C',
+          'description': 'Set goal to 2.5L or more',
+        },
+      ];
 
-      for (var badgeDoc in badgesSnapshot.docs) {
-        final badge = badgeDoc.data();
-        final badgeId = badgeDoc.id;
+      for (var badge in permanentBadges) {
+        final badgeId = badge['id'] as String;
 
-        // Check if user already has this badge
+        // Check if user already has this permanent badge
         final userBadgeDoc = await _firestore
             .collection('users')
             .doc(userId)
-            .collection('userBadges')
+            .collection('permanentBadges')
             .doc(badgeId)
             .get();
 
@@ -220,70 +260,115 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
 
         bool shouldUnlock = false;
 
-        // Check badge requirements
-        if (badgeId == 'first_drop' && currentIntake > 0) {
-          shouldUnlock = true;
-        }
-        else if (badgeId == 'glass_half_full' && currentIntake >= 500) {
-          shouldUnlock = true;
-        }
-        else if (badgeId == 'water_bottle' && currentIntake >= 1000) {
-          shouldUnlock = true;
-        }
-        else if (badgeId == 'goal_crusher' && dailyGoal >= 2000 && currentIntake >= dailyGoal) {
-          shouldUnlock = true;
-        }
-        else if (badgeId == 'overachiever' && currentIntake >= (dailyGoal * 1.5)) {
-          shouldUnlock = true;
-        }
-        else if (badgeId == 'hydration_master' && goalReached) {
-          shouldUnlock = true;
-        }
-        else if (badgeId == 'custom_pour' && _hasUsedCustomAmount) {
-          shouldUnlock = true;
+        // Define conditions for your existing permanent badges
+        switch (badgeId) {
+          case 'first_drop':
+            shouldUnlock = currentIntake > 0;
+            break;
+          case 'custom_pour':
+            shouldUnlock = _hasUsedCustomAmount;
+            break;
+          case 'goal_setter':
+            shouldUnlock = dailyGoal >= 2500;
+            break;
         }
 
         if (shouldUnlock) {
-          // Unlock the badge
+          // Unlock the permanent badge
           await _firestore
               .collection('users')
               .doc(userId)
-              .collection('userBadges')
+              .collection('permanentBadges')
               .doc(badgeId)
               .set({
             'badgeId': badgeId,
             'badgeName': badge['name'],
             'badgeIcon': badge['icon'],
             'badgeColor': badge['color'],
-            'unlockedAt': FieldValue.serverTimestamp(),
             'description': badge['description'],
+            'unlockedAt': FieldValue.serverTimestamp(),
+            'unlockedInTracker': true,
           });
 
-          // Show notification
-          _showBadgeUnlockedNotification(badge['name'] as String, badge['icon'] as String);
+          // Show special notification for permanent badge
+          _showPermanentBadgeUnlockedNotification(
+            badge['name'] as String,
+            badge['icon'] as String,
+          );
         }
       }
     } catch (e) {
-      print('Error checking badge unlocks: $e');
+      print('Error checking permanent badge unlocks: $e');
     }
   }
 
-  void _showBadgeUnlockedNotification(String badgeName, String badgeIcon) {
+  // Helper method to calculate streak (for daily challenges)
+  Future<int> _calculateStreak(String userId) async {
+    try {
+      final logsSnapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('hydrationLogs')
+          .orderBy('date', descending: true)
+          .limit(30)
+          .get();
+
+      int streak = 0;
+      DateTime currentDate = DateTime.now();
+
+      for (var log in logsSnapshot.docs) {
+        final data = log.data();
+        final dateStr = data['date'] as String?;
+        if (dateStr == null) continue;
+
+        final logDate = DateFormat('yyyy-MM-dd').parse(dateStr);
+        final logDateTime = DateTime(logDate.year, logDate.month, logDate.day);
+        final expectedDate = DateTime(currentDate.year, currentDate.month, currentDate.day);
+
+        if (logDateTime.isAtSameMomentAs(expectedDate)) {
+          final goalReached = data['goalReached'] as bool? ?? false;
+          if (goalReached) {
+            streak++;
+            currentDate = currentDate.subtract(Duration(days: 1));
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+
+      return streak;
+    } catch (e) {
+      print('Error calculating streak: $e');
+      return 0;
+    }
+  }
+
+  // Special notification for permanent badges
+  void _showPermanentBadgeUnlockedNotification(String badgeName, String badgeIcon) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
-            Text(badgeIcon, style: TextStyle(fontSize: 24)),
+            Container(
+              padding: EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.amber.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(badgeIcon, style: TextStyle(fontSize: 24)),
+            ),
             SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    "New Badge Earned!",
+                    "🌟 Permanent Badge Earned! 🌟",
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: Colors.amber,
                       fontSize: 14,
                     ),
                   ),
@@ -294,17 +379,37 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
                       fontSize: 12,
                     ),
                   ),
+                  SizedBox(height: 4),
+                  Text(
+                    "This badge is yours forever!",
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.8),
+                      fontSize: 10,
+                    ),
+                  ),
                 ],
               ),
             ),
           ],
         ),
-        backgroundColor: Colors.green,
+        backgroundColor: Colors.purple,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),
-        duration: Duration(seconds: 3),
+        duration: Duration(seconds: 5),
+        action: SnackBarAction(
+          label: "View",
+          textColor: Colors.white,
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => HydrationBadgePage(),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -321,6 +426,9 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
   }
 
   void _addWater(int amount, {bool isCustom = false}) async {
+    final User? user = _auth.currentUser;
+    if (user == null) return;
+
     final newIntake = currentIntake + amount;
     final reachedGoal = newIntake >= dailyGoal && currentIntake < dailyGoal;
 
@@ -411,24 +519,13 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Top Bar
+                        // Top Bar - NO BACK BUTTON
                         Row(
                           children: [
+                            // Empty space where back button used to be
                             Container(
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(15),
-                              ),
-                              child: IconButton(
-                                icon: Icon(
-                                  Icons.arrow_back_ios_new,
-                                  color: Colors.white,
-                                  size: 24,
-                                ),
-                                onPressed: () {
-                                  Navigator.pop(context);
-                                },
-                              ),
+                              width: 48,
+                              height: 48,
                             ),
                             Spacer(),
                             Text(
@@ -1030,77 +1127,77 @@ class _HydrationTrackerPageState extends State<HydrationTrackerPage> {
   // Celebration Overlay
   Widget _buildCelebrationOverlay() {
     return Container(
-        color: Colors.black.withOpacity(0.7),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 120,
-                height: 120,
-                decoration: BoxDecoration(
-                  color: Colors.amber,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.amber.withOpacity(0.5),
-                      blurRadius: 20,
-                      spreadRadius: 5,
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  Icons.emoji_events_rounded,
-                  color: Colors.white,
-                  size: 60,
+      color: Colors.black.withOpacity(0.7),
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 120,
+              height: 120,
+              decoration: BoxDecoration(
+                color: Colors.amber,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.amber.withOpacity(0.5),
+                    blurRadius: 20,
+                    spreadRadius: 5,
+                  ),
+                ],
+              ),
+              child: Icon(
+                Icons.emoji_events_rounded,
+                color: Colors.white,
+                size: 60,
+              ),
+            ),
+            SizedBox(height: 30),
+            Text(
+              "🎉 Goal Achieved! 🎉",
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            SizedBox(height: 16),
+            Text(
+              "You've reached your daily hydration goal!",
+              style: TextStyle(
+                fontSize: 16,
+                color: Colors.white,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            SizedBox(height: 30),
+            ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  _showCelebration = false;
+                });
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.amber,
+                padding: EdgeInsets.symmetric(horizontal: 30, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
                 ),
               ),
-              SizedBox(height: 30),
-              Text(
-                "🎉 Goal Achieved! 🎉",
+              child: Text(
+                "Continue",
                 style: TextStyle(
-                  fontSize: 28,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: Colors.white,
                 ),
               ),
-              SizedBox(height: 16),
-              Text(
-                "You've reached your daily hydration goal!",
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.white,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: 30),
-              ElevatedButton(
-                onPressed: () {
-                  setState(() {
-                    _showCelebration = false;
-                  });
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.amber,
-                  padding: EdgeInsets.symmetric(horizontal: 30, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-                child: Text(
-                  "Continue",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
-         )
-        );
-    }
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   void _showCustomWaterDialog() {
     final TextEditingController _customController = TextEditingController();
