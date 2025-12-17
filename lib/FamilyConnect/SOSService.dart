@@ -424,8 +424,7 @@ class SOSService {
       _locationSubscription = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: 10, // Update every 10 meters
-          timeLimit: Duration(seconds: 30), // Timeout after 30 seconds
+          distanceFilter: 5, // Update every 5 meters for emergencies
         ),
       ).listen(
         (Position position) {
@@ -458,7 +457,7 @@ class SOSService {
       
       // Also set up a timer to periodically update location even if stream fails
       _locationUpdateTimer = Timer.periodic(
-        const Duration(seconds: 30), // Update every 30 seconds
+        const Duration(seconds: 10), // Update every 10 seconds for emergencies
         (timer) async {
           if (sosId != _activeSOSId) {
             timer.cancel();
