@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'SOSLiveMapScreen.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -227,30 +228,65 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                             ],
                                           ),
                                         ),
-                                      // View location button
-                                      TextButton.icon(
-                                        onPressed: () {
-                                          print('Opening location: $location');
-                                          if (location is Map<String, dynamic>) {
-                                            _openLocation(location);
-                                          } else {
-                                            _showError('Invalid location format');
-                                          }
-                                        },
-                                        icon: Icon(
-                                          Icons.location_on,
-                                          color: isInactive ? Colors.grey : primaryColor,
-                                        ),
-                                        style: TextButton.styleFrom(
-                                          foregroundColor: isInactive 
-                                              ? Colors.grey 
-                                              : primaryColor,
-                                        ),
-                                        label: Text(
-                                          isInactive 
-                                              ? 'View last known location' 
-                                              : 'View location',
-                                        ),
+                                      // View location buttons (wrap to avoid overflow)
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        children: [
+                                          TextButton.icon(
+                                            onPressed: () {
+                                              print('Opening location in external maps: $location');
+                                              if (location is Map<String, dynamic>) {
+                                                _openLocation(location);
+                                              } else {
+                                                _showError('Invalid location format');
+                                              }
+                                            },
+                                            icon: Icon(
+                                              Icons.map_outlined,
+                                              color: isInactive ? Colors.grey : primaryColor,
+                                            ),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: isInactive 
+                                                  ? Colors.grey 
+                                                  : primaryColor,
+                                            ),
+                                            label: Text(
+                                              isInactive 
+                                                  ? 'Open last known in Maps' 
+                                                  : 'Open in Maps',
+                                            ),
+                                          ),
+                                          if (sosData?['sosId'] != null)
+                                            TextButton.icon(
+                                              onPressed: () {
+                                                final sosId = sosData!['sosId'] as String;
+                                                final senderName = sosData['userName'] as String? ?? 'User';
+                                                Navigator.of(context).push(
+                                                  MaterialPageRoute(
+                                                    builder: (_) => SOSLiveMapScreen(
+                                                      sosId: sosId,
+                                                      senderName: senderName,
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                              icon: Icon(
+                                                Icons.location_searching,
+                                                color: isInactive ? Colors.grey : primaryColor,
+                                              ),
+                                              style: TextButton.styleFrom(
+                                                foregroundColor: isInactive 
+                                                    ? Colors.grey 
+                                                    : primaryColor,
+                                              ),
+                                              label: Text(
+                                                isInactive 
+                                                    ? 'Live map (last known)' 
+                                                    : 'Live map',
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ],
                                   ),
